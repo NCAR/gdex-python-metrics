@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gdex_python_metrics"
+version = "1.0.0"
+authors = [
+  { name="Zaihua Ji", email="zji@ucar.edu" },
+]
+description = "GDEX usage reports (rda_python_metrics view*usage) as a web application on CIRRUS"
+readme = "README.md"
+requires-python = ">=3.9"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Development Status :: 1 - Planning",
+]
+dependencies = [
+  "rda_python_metrics>=3.0.21",   # PgView.run_view()
+  "rda_python_common>=3.0.34",
+  "psycopg[binary]",   # libpq bundled; the slim image has none
+  "flask>=3.0",
+  "gunicorn>=22.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = [
+  "src"
+]
+
+[project.urls]
+"Homepage" = "https://github.com/NCAR/gdex-python-metrics"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+gdex_python_metrics = ["static/*", "templates/*.html"]

@@ -1,0 +1,29 @@
+# /metrics on the gdexms host, behind the gdexms sign-in (Traefik ForwardAuth middleware
+# from the gdexms chart). Traefik routes /metrics here rather than to gdexms's "/" because
+# the longer path wins.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Values.webapp.name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    group: {{ .Values.webapp.group }}
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Values.webapp.ingress.middleware }}
+spec:
+  ingressClassName: traefik-{{ .Values.webapp.ingress.visibility }}
+  tls:
+    - hosts:
+        - {{ .Values.webapp.tls.fqdn }}
+      secretName: {{ .Values.webapp.tls.secretName }}
+  rules:
+  - host: {{ .Values.webapp.tls.fqdn }}
+    http:
+      paths:
+      - path: {{ .Values.webapp.path }}
+        pathType: Prefix
+        backend:
+          service:
+            name: {{ .Values.webapp.name }}
+            port:
+              number: {{ .Values.webapp.container.port }}

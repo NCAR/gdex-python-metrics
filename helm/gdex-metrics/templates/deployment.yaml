@@ -1,0 +1,82 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Values.webapp.name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Values.webapp.name }}
+    group: {{ .Values.webapp.group }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  # Start each new pod and wait for it to be ready before stopping an old one, so a
+  # rollout has no downtime (needs one spare pod slot under the rda pod-limit quota)
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: {{ .Values.webapp.name }}
+  template:
+    metadata:
+      labels:
+        app: {{ .Values.webapp.name }}
+      annotations:
+        # bump webapp.secretsVersion to restart the pod with re-read secrets
+        gdex-metrics/secrets-version: {{ .Values.webapp.secretsVersion | quote }}
+    spec:
+      # The image runs as the unprivileged user 10001 (see Dockerfile); refuse root,
+      # privilege escalation and extra Linux capabilities
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: {{ .Values.webapp.name }}
+        image: {{ .Values.webapp.container.image }}
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: ["ALL"]
+        resources:
+          requests:
+            memory: {{ .Values.webapp.container.requests.memory }}
+            cpu: {{ .Values.webapp.container.requests.cpu }}
+          limits:
+            memory: {{ .Values.webapp.container.limits.memory }}
+            cpu: {{ .Values.webapp.container.limits.cpu }}
+        ports:
+        - containerPort: {{ .Values.webapp.container.port }}
+        # On shutdown, keep serving for a few seconds so the ingress stops routing to this
+        # pod before gunicorn exits; without it a rollout can return a 502 Bad Gateway
+        lifecycle:
+          preStop:
+            exec:
+              command: ["sleep", "5"]
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: {{ .Values.webapp.container.port }}
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: {{ .Values.webapp.container.port }}
+          initialDelaySeconds: 15
+          periodSeconds: 20
+        env:
+        {{- range $name, $value := .Values.webapp.env }}
+        - name: {{ $name }}
+          value: {{ $value | quote }}
+        {{- end }}
+        {{- range .Values.webapp.secrets }}
+        - name: {{ .envVar }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.webapp.name }}-esos
+              key: {{ .envVar }}
+        {{- end }}

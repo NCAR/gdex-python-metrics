@@ -1,0 +1,195 @@
+# Build the gdex-metrics container image and push it to the CIRRUS registry (hub.k8s.ucar.edu).
+# Based on NCAR/cirrus-examples github-workflows/build-push-image.yaml, but runs on a
+# GitHub-hosted runner (ubuntu-latest) with the default buildx builder, as CIRRUS advised
+# for small builds; no CIRRUS runner or remote buildkit is needed.
+#
+# Runs when a GitHub release is published (tag v<version>, e.g. v1.0.1), or by hand on such
+# a tag ("Use workflow from" -> the tag), never on pull_request / pull_request_target.
+# The image is tagged with the version: hub.k8s.ucar.edu/gdex/gdex-metrics:1.0.1. The run fails
+# unless the tag is on main, matches the version in pyproject.toml and __init__.py, and
+# that image tag does not exist yet (a pushed version is never overwritten).
+# Third-party actions are pinned to commit hashes.
+#
+# Releasing: bump the version in pyproject.toml and src/gdex_python_metrics/__init__.py,
+# PR to main, merge, create release v<version> on main. Once the image is pushed, the
+# deploy-pr job opens a PR ("Deploy gdex-metrics <version>") that sets the image tag in
+# helm/gdex-metrics/values.yaml and appVersion in Chart.yaml; merging it deploys (Argo CD).
+#
+# Repository secrets needed (CIRRUS registry robot account for the gdex project):
+#   hub_user, hub_password
+# Until both are set, the run succeeds without building and shows a notice.
+
+name: Build and push image
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-push-image
+  cancel-in-progress: false
+
+env:
+  IMAGE: hub.k8s.ucar.edu/gdex/gdex-metrics
+
+jobs:
+  build:
+    if: github.repository == 'NCAR/gdex-python-metrics' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.pushed.outputs.version }}
+
+    steps:
+    - name: Check registry secrets
+      id: check
+      env:
+        HUB_USER: ${{ secrets.hub_user }}
+        HUB_PASSWORD: ${{ secrets.hub_password }}
+      run: |
+        if [ -n "$HUB_USER" ] && [ -n "$HUB_PASSWORD" ]; then
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "::notice::hub_user/hub_password secrets are not set; skipping the image build."
+        fi
+
+    - name: Check out code
+      if: steps.check.outputs.ready == 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+
+    - name: Check the release tag and version
+      if: steps.check.outputs.ready == 'true'
+      run: |
+        VERSION="${GITHUB_REF_NAME#v}"
+        PYPROJECT=$(sed -n 's/^version = "\(.*\)"$/\1/p' pyproject.toml)
+        INIT=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/gdex_python_metrics/__init__.py)
+        if [ "$VERSION" != "$PYPROJECT" ] || [ "$VERSION" != "$INIT" ]; then
+          echo "::error::tag $GITHUB_REF_NAME does not match pyproject.toml ($PYPROJECT) and __init__.py ($INIT)"
+          exit 1
+        fi
+        if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+          echo "::error::tag $GITHUB_REF_NAME is not on main"
+          exit 1
+        fi
+        echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+    - name: Set up Docker Buildx
+      if: steps.check.outputs.ready == 'true'
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
+
+    - name: Log in to the CIRRUS registry
+      if: steps.check.outputs.ready == 'true'
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
+      with:
+        registry: hub.k8s.ucar.edu
+        username: ${{ secrets.hub_user }}
+        password: ${{ secrets.hub_password }}
+
+    - name: Refuse to overwrite a pushed version
+      if: steps.check.outputs.ready == 'true'
+      run: |
+        if docker buildx imagetools inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then
+          echo "::error::$IMAGE:$VERSION already exists; bump the version for a new image"
+          exit 1
+        fi
+
+    # Start the image and wait for /healthz before pushing, so an image whose
+    # workers cannot boot (e.g. a missing library) never reaches the registry
+    - name: Build image for the smoke test
+      if: steps.check.outputs.ready == 'true'
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+      with:
+        context: .
+        file: Dockerfile
+        platforms: linux/amd64
+        load: true
+        tags: gdex-metrics:smoke
+        cache-from: type=registry,ref=${{ env.IMAGE }}:cache
+
+    - name: Smoke test (container starts and answers /healthz)
+      if: steps.check.outputs.ready == 'true'
+      run: |
+        # same restrictions as the pod securityContext in helm/gdex-metrics/templates/deployment.yaml
+        docker run -d --name gdex-metrics -p 8080:8080 --user 10001 --cap-drop ALL \
+          --security-opt no-new-privileges gdex-metrics:smoke
+        for i in $(seq 1 30); do
+          if curl -fsS http://localhost:8080/healthz; then
+            echo
+            # the report forms are built from the installed view tools (no database needed)
+            if curl -fsS -o /dev/null -H 'X-Gdexms-User: smoke' http://localhost:8080/metrics/all; then
+              docker rm -f gdex-metrics; exit 0
+            fi
+            echo "::error::the /metrics/all form did not render"
+            docker logs gdex-metrics
+            exit 1
+          fi
+          sleep 2
+        done
+        echo "::error::gdex-metrics container did not answer /healthz"
+        docker logs gdex-metrics
+        exit 1
+
+    - name: Build and push
+      if: steps.check.outputs.ready == 'true'
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+      with:
+        context: .
+        file: Dockerfile
+        platforms: linux/amd64
+        push: true
+        tags: ${{ env.IMAGE }}:${{ env.VERSION }}
+        cache-from: type=registry,ref=${{ env.IMAGE }}:cache
+        cache-to: type=registry,ref=${{ env.IMAGE }}:cache,image-manifest=true,mode=max
+
+    - name: Record the pushed version
+      id: pushed
+      if: steps.check.outputs.ready == 'true'
+      run: echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  # Open the PR that deploys the new image; a person still reviews and merges it
+  deploy-pr:
+    needs: build
+    if: needs.build.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+    - name: Check out main
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        ref: main
+
+    - name: Set the image tag and appVersion
+      run: |
+        sed -i "s|\(image: $IMAGE:\)[^ ]*|\1$VERSION|" helm/gdex-metrics/values.yaml
+        sed -i "s|^appVersion: \"[^\"]*\"|appVersion: \"$VERSION\"|" helm/gdex-metrics/Chart.yaml
+        if git diff --quiet; then
+          echo "::notice::the chart already deploys $VERSION; no PR needed"
+          echo "SKIP=1" >> "$GITHUB_ENV"
+        fi
+        git diff
+
+    - name: Open the deploy PR
+      if: env.SKIP != '1'
+      run: |
+        BRANCH="deploy-$VERSION"
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git checkout -b "$BRANCH"
+        git commit -am "Deploy image $VERSION"
+        git push origin "$BRANCH"
+        gh pr create --base main --head "$BRANCH" --title "Deploy gdex-metrics $VERSION" --body \
+          "Sets helm/gdex-metrics to $IMAGE:$VERSION (built by release $GITHUB_REF_NAME) and Chart appVersion to $VERSION. Merging deploys it through Argo CD.
+
+        Opened by the Build and push image workflow."

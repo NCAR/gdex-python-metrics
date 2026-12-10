@@ -1,0 +1,289 @@
+"""The usage reports: the view*usage tools of rda_python_metrics, as web forms.
+
+Each report's form is built from the tool's own definitions (VUSG, FLDS, SNS) and its
+help file (<tool>.usg), so a column or option added to a tool shows up here too.
+
+Every value a user types is checked here against a strict pattern for its option
+before it reaches the tool: the tools put option values into SQL as they are
+(strings inside '...', numbers bare), as on the command line. Options this module
+cannot classify are left out of the forms.
+"""
+
+import importlib
+import os
+import re
+import sys
+from functools import lru_cache
+
+from rda_python_metrics.pg_view import ViewError
+
+# (name, module, title); the class is the one in the module whose name matches it
+REPORTS = [
+   ('all', 'viewallusage', 'All usage (web and orders combined)'),
+   ('web', 'viewwebusage', 'Web downloads'),
+   ('order', 'viewordusage', 'Data orders'),
+   ('rqst', 'viewrqstusage', 'Subset requests'),
+   ('tds', 'viewtdsusage', 'THREDDS (TDS)'),
+   ('osdf', 'viewosdfusage', 'OSDF'),
+   ('aws', 'viewawsusage', 'AWS'),
+   ('cod', 'viewcodusage', 'Cloud-optimized data'),
+   ('check', 'viewcheckusage', 'dscheck batch usage'),
+]
+
+MAX_VALUES = 50          # values per list option
+MAX_COLUMNS = 30
+MAX_ROWS = 100000        # -A upper bound
+
+# value kinds: pattern each value must match in full
+KIND_RE = {
+   # strings go into SQL inside '...': no quote, backslash, space, ';' or '--';
+   # '%' and '_' are SQL wildcards; must not start with '-' (read as an option)
+   'text': re.compile(r'[A-Za-z0-9%_.@+:/][A-Za-z0-9%_.@+:/-]{0,63}'),
+   'number': re.compile(r'[0-9]{1,15}'),
+   'date': re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}'),
+   'month': re.compile(r'[0-9]{4}-[0-9]{2}'),
+   'year': re.compile(r'[0-9]{4}'),
+   'quarter': re.compile(r'[1-4]'),
+   'unit': re.compile(r'[BKMG]'),
+}
+KIND_HINT = {
+   'text': "letters, digits and . _ @ + : / - ; % and _ are wildcards",
+   'number': "whole numbers",
+   'date': "YYYY-MM-DD",
+   'month': "YYYY-MM",
+   'year': "YYYY",
+   'quarter': "1 to 4",
+   'unit': "B, K, M or G",
+}
+# options left out of the forms: report title and column delimiter (text output only),
+# and options the help files do not describe
+SKIP_OPTS = 'HL'
+UNDOCUMENTED = {'viewallusage': 'n', 'viewcodusage': 'n', 'viewcheckusage': 'l'}
+
+
+class FormError(ValueError):
+   """Invalid form input; the message is shown to the user."""
+
+
+def view_class(module):
+   """Return the view class of a rda_python_metrics view*usage module."""
+   mod = importlib.import_module('rda_python_metrics.' + module)
+   for name, obj in vars(mod).items():
+      if isinstance(obj, type) and name.lower() == module.lower():
+         return obj
+   raise LookupError("no view class in " + module)
+
+
+def read_usage(module):
+   """Return (columns, options) help text parsed from the tool's .usg file:
+   {letter: description} for column letters and option letters."""
+   mod = sys.modules.get('rda_python_metrics.' + module) or importlib.import_module('rda_python_metrics.' + module)
+   path = os.path.join(os.path.dirname(mod.__file__), module + '.usg')
+   cols, opts = {}, {}
+   try:
+      with open(path) as f:
+         lines = f.read().splitlines()
+   except OSError:
+      return cols, opts
+   last = None
+   for line in lines:
+      ms = re.match(r'^\s+([A-Z])\*?\s+-\s+\S+\s+-\s+(.*\S)\s*$', line)
+      if ms:
+         cols[ms.group(1)] = ms.group(2)
+         last = None
+         continue
+      ms = re.match(r'^\s+-([A-Za-z])(\s+\S.*?)?\s{2,}(\S.*\S)\s*$', line)
+      if ms:
+         last = ms.group(1)
+         if last not in opts: opts[last] = ms.group(3)
+         continue
+      ms = re.match(r'^\s{30,}(\S.*\S)\s*$', line)     # wrapped description
+      if ms and last:
+         opts[last] += ' ' + ms.group(1)
+      elif not line.strip():
+         last = None
+   return cols, opts
+
+
+class Option:
+   """One condition or output option of a report form."""
+
+   def __init__(self, letter, kind, multi, negate, help, field=None):
+      self.letter = letter
+      self.kind = kind          # 'flag' or a KIND_RE key
+      self.multi = multi        # 'one', 'range' (1-2 values) or 'list'
+      self.negate = negate      # may be inverted with '!'
+      self.help = help
+      self.field = field        # short field name it filters on, if any
+
+   @property
+   def hint(self):
+      return KIND_HINT.get(self.kind, '')
+
+   def values(self, raw):
+      """Split and check the typed values; return the list, or raise FormError."""
+      vals = [v for v in re.split(r'[\s,]+', raw.strip()) if v]
+      if not vals: return []
+      if self.multi == 'one' and len(vals) > 1:
+         raise FormError("-{}: one value only".format(self.letter))
+      if self.multi == 'range' and len(vals) > 2:
+         raise FormError("-{}: one or two values (from [to])".format(self.letter))
+      if len(vals) > MAX_VALUES:
+         raise FormError("-{}: at most {} values".format(self.letter, MAX_VALUES))
+      pat = KIND_RE[self.kind]
+      for v in vals:
+         if not pat.fullmatch(v) or '--' in v:
+            raise FormError("-{}: invalid value {!r} ({})".format(self.letter, v[:40], self.hint))
+      return vals
+
+
+class Report:
+   """A report form: columns, options and how to turn form input into the tool's argv."""
+
+   def __init__(self, name, module, title):
+      self.name = name
+      self.module = module
+      self.title = title
+      self.cls = view_class(module)
+      view = self.cls()
+      vusg, flds, sns = view.VUSG, view.FLDS, view.SNS
+      colhelp, opthelp = read_usage(module)
+      self.snms = vusg['SNMS']
+      # columns: (letter, title, kind 'group'/'summary'/'index', help)
+      self.columns = []
+      for sn in sorted(vusg['SNMS']) + ['X']:
+         fld = flds.get(sn)
+         if not fld: continue
+         kind = 'index' if sn == 'X' else ('summary' if fld[6] in 'SD' else 'group')
+         self.columns.append((sn, fld[0], kind, colhelp.get(sn, '')))
+      self.flags = []       # Option list, kind 'flag'
+      self.conditions = []  # Option list, condition options
+      self.unit = None      # Option for -U
+      skip = SKIP_OPTS + UNDOCUMENTED.get(module, '')
+      for opt in vusg['OPTS']:
+         if opt in 'CAO' or opt in skip: continue
+         help = opthelp.get(opt, '')
+         if opt in vusg['NOPT']:
+            self.flags.append(Option(opt, 'flag', 'one', False, help))
+            continue
+         if opt == 'U':
+            self.unit = Option(opt, 'unit', 'one', False, help)
+            continue
+         sn = sns.get(opt)
+         kind = self.value_kind(opt, sn, flds, vusg)
+         if not kind: continue
+         if opt in vusg.get('RCND', ''):
+            multi = 'range'
+         elif opt in vusg.get('ACND', ''):
+            multi = 'list'
+         else:
+            continue     # neither: the tool builds no condition from it (e.g. -V of viewallusage)
+         negate = opt in vusg.get('CNDS', '') and opt != 'a'
+         self.conditions.append(Option(opt, kind, multi, negate, help, sn))
+      self.options = {o.letter: o for o in self.flags + self.conditions}
+      if self.unit: self.options['U'] = self.unit
+
+   @staticmethod
+   def value_kind(opt, sn, flds, vusg):
+      """The kind of value option opt takes, or None to leave it out.
+
+      Left out: options with no short field name (-E/-I notice options, -v of viewordusage:
+      the tools look them up in SNS and fail), and string fields the tool does not quote
+      (DSOWNER outside SFLD in viewtds/osdf/aws/codusage would reach SQL unquoted).
+      """
+      fld = flds.get(sn) if sn else None
+      if not fld: return None
+      title = fld[0]
+      if title == 'DATE': return 'date'
+      if title == 'MONTH': return 'month'
+      if title == 'YEAR': return 'year'
+      if title == 'QUARTER': return 'quarter'
+      if sn in vusg['SFLD']: return 'text'
+      if title == 'DSOWNER': return None
+      return 'number'
+
+   def build_argv(self, form):
+      """Turn the submitted form (a dict-like of strings) into the tool's argv.
+
+      Form fields: C (columns), O (order), A (row limit), U (unit), f_<letter> for flags,
+      v_<letter> for condition values and n_<letter> to invert a condition.
+      """
+      cols = (form.get('C') or '').strip()
+      if not cols:
+         raise FormError("Choose at least one column")
+      allowed = self.snms + 'X'
+      if len(cols) > MAX_COLUMNS or any(c not in allowed for c in cols):
+         raise FormError("Columns must be letters from {}".format(allowed))
+      argv = ['-C', cols]
+      order = (form.get('O') or '').strip()
+      if order:
+         if len(order) > MAX_COLUMNS or any(c.upper() not in allowed for c in order):
+            raise FormError("Sort letters must be column letters, upper or lower case")
+         argv += ['-O', order]
+      limit = (form.get('A') or '').strip()
+      if limit:
+         if not KIND_RE['number'].fullmatch(limit) or not 0 < int(limit) <= MAX_ROWS:
+            raise FormError("Row limit must be a whole number from 1 to {}".format(MAX_ROWS))
+         argv += ['-A', str(int(limit))]
+      if self.unit:
+         unit = (form.get('U') or '').strip()
+         if unit:
+            argv += ['-U'] + self.unit.values(unit)
+      for opt in self.flags:
+         if form.get('f_' + opt.letter):
+            argv.append('-' + opt.letter)
+      for opt in self.conditions:
+         vals = opt.values(form.get('v_' + opt.letter) or '')
+         if not vals: continue
+         argv.append('-' + opt.letter)
+         if opt.negate and form.get('n_' + opt.letter):
+            argv.append('!')
+         argv += vals
+      return argv
+
+   def new_view(self):
+      """A fresh view object for one run (the tools keep per-run state)."""
+      return web_view_class(self.cls)()
+
+
+class WebViewMixin:
+   """Overrides for running a view tool inside the web app: never email, log to the
+   console (stdout/stderr, collected by Loki on CIRRUS) and fail fast on DB retries."""
+
+   def __init__(self):
+      super().__init__()
+      self.PGLOG['BCKGRND'] = 1
+      self.PGLOG['DBRETRY'] = 2
+
+   def send_email(self, *args, **kwargs):
+      self.PGLOG['EMLMSG'] = ''
+      return self.SUCCESS
+
+   def write_message(self, msg, file, logact):
+      return super().write_message(msg, None, logact)
+
+
+@lru_cache(maxsize=None)
+def web_view_class(cls):
+   return type('Web' + cls.__name__, (WebViewMixin, cls), {})
+
+
+@lru_cache(maxsize=None)
+def get_reports():
+   """{name: Report}, in menu order (built once per process)."""
+   return {name: Report(name, module, title) for name, module, title in REPORTS}
+
+
+def run_report(report, argv):
+   """Run the report; return result_table() of rda_python_metrics, or raise ViewError."""
+   view = report.new_view()
+   try:
+      return view.run_view(argv)
+   finally:
+      try:
+         view.pgdisconnect()
+      except Exception:
+         pass
+
+
+__all__ = ['REPORTS', 'FormError', 'ViewError', 'Report', 'get_reports', 'run_report']

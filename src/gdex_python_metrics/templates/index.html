@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<p>Usage reports from GDEXDB, the same as the <code>view*usage</code> command-line tools.</p>
+<ul class="reports">
+{% for r in reports %}
+  <li><a href="{{ url_for('report', name=r.name) }}">{{ r.title }}</a> <span class="tool">{{ r.module }}</span></li>
+{% endfor %}
+</ul>
+{% endblock %}

@@ -1,0 +1,127 @@
+# gdex-python-metrics
+
+GDEX usage reports on the web: the `view*usage` tools of
+[rda_python_metrics](https://github.com/NCAR/rda-python-metrics) as forms, at
+<https://gdexms.k8s.ucar.edu/metrics/> on CIRRUS. It is for GDEX staff, on the UCAR
+network or VPN, signed in through GDEXMS.
+
+| Report | Tool |
+| --- | --- |
+| All usage (web and orders combined) | `viewallusage` |
+| Web downloads | `viewwebusage` |
+| Data orders | `viewordusage` |
+| Subset requests | `viewrqstusage` |
+| THREDDS (TDS) | `viewtdsusage` |
+| OSDF | `viewosdfusage` |
+| AWS | `viewawsusage` |
+| Cloud-optimized data | `viewcodusage` |
+| dscheck batch usage | `viewcheckusage` |
+
+## Using it
+
+Each form has the tool's command-line options:
+
+- **Columns (-C)**: column letters, in display order. Click a letter in the table to add it.
+- **Sort (-O)**: column letters. UPPERCASE sorts ascending, lowercase descending.
+  Shift+click adds a letter; Shift+Alt+click adds it in lowercase.
+- **Row limit (-A)** and **Size unit (-U)**.
+- **Conditions**: at least one. Separate several values with spaces or commas. For a range
+  give `from [to]`. Tick **Not** to invert a condition (the tool's `!`).
+- Flags such as **-w** (no totals) and **-z** (include zero usage).
+
+The result page shows the matching command line, so a report can be rerun in a terminal.
+The page shows up to 5000 rows (`METRICS_MAX_HTML_ROWS`). **Download CSV** has all of them.
+Report URLs are plain GET links that can be bookmarked or shared with other staff.
+
+### Options left out of the forms
+
+- `-H` (title) and `-L` (delimiter) only affect text output.
+- `-E`/`-I` (users notified of dataset updates) and `-v` of `viewordusage` have no field
+  mapping in the tools, so the tools fail on them.
+- `-V` of `viewallusage` is ignored by the tool.
+- `-S` (specialist) of `viewtdsusage`, `viewosdfusage`, `viewawsusage` and `viewcodusage`:
+  those tools put the login name into SQL without quotes.
+- Options their help files do not describe (`-n` of viewall/viewcodusage, `-l` of viewcheckusage).
+
+These are tool issues in rda_python_metrics. Once one is fixed there, its option can be
+added back in `src/gdex_python_metrics/reports.py`.
+
+## How it works
+
+- `reports.py` builds each form from the tool's own definitions (`VUSG`, `FLDS`, `SNS`)
+  and its help file (`<tool>.usg`), so new columns and options show up without changes
+  here. It checks every typed value against a strict pattern for its option before the
+  tool sees it. **This check is the app's SQL-injection defence**: the tools put option
+  values into SQL as they are (strings inside `'...'`, numbers bare).
+  - Strings may contain only letters, digits and `. _ @ + : / - %`. They may not contain
+    `--` and may not start with `-`.
+  - Numbers, dates (`YYYY-MM-DD`), months, years and quarters must match exactly.
+- The checked values become the tool's argv. `PgView.run_view()` (rda_python_metrics
+  3.0.21+) returns the table as data instead of printing it, and raises `ViewError` where
+  the tool would print a message and exit. Each report runs on a fresh view object. The
+  object never sends email, logs to stdout/stderr, and closes its database connection
+  afterwards.
+- The tools read from the view-only database server `pgdb02.k8s.ucar.edu` as `dssdb`. The
+  password comes from `PGDB01_DSSDBPASS` (pgdb02 shares pgdb01's passwords).
+
+### Sign-in
+
+The app has no sign-in of its own. Its Ingress (path `/metrics` on the gdexms host) uses
+the `rda-gdexms-auth` Traefik ForwardAuth middleware from the gdexms chart.
+
+1. Traefik asks gdexms `/auth/check` about every request.
+2. Anyone not signed in is sent to the GDEXMS sign-in.
+3. For a signed-in person, Traefik passes the login in `X-Gdexms-User`. It replaces any
+   value the browser sent.
+
+Requests without the header get 401. Without the middleware, that header could be forged
+by anyone who reaches the pod. Never serve this app through an Ingress without the
+middleware.
+
+`/healthz` (Kubernetes probes) needs no user and touches no database.
+
+## Running locally
+
+```bash
+pip install -e .
+METRICS_DEV_USER=$USER flask --app "gdex_python_metrics.app:create_app()" run --port 8080
+```
+
+Then open <http://localhost:8080/metrics/>. `METRICS_DEV_USER` stands in for the header.
+Never set it on CIRRUS. Running a report needs database access, as for the command-line
+tools.
+
+Tests use no database:
+
+```bash
+pip install pytest && pytest
+```
+
+## Deploying (CIRRUS)
+
+The setup is the same as gdexms.
+
+- `Dockerfile`: python:3.12-slim, gunicorn with 2 sync workers and a 300 s timeout,
+  running as uid 10001.
+- `helm/gdex-metrics`: Deployment (2 replicas), Service, Ingress (`/metrics` with the
+  middleware, using the gdexms TLS certificate), and an ExternalSecret from OpenBao
+  (`kv/gdex/pgdb01` `dssdbpass`).
+- `.github/workflows/build-push-image.yml` runs on a published release `v<version>`:
+  1. Checks the tag against `pyproject.toml` and `__init__.py`.
+  2. Builds the image and smoke-tests it (`/healthz` and the `/metrics/all` form).
+  3. Pushes `hub.k8s.ucar.edu/gdex/gdex-metrics:<version>`.
+  4. Opens a "Deploy gdex-metrics <version>" PR. Merging that PR deploys through Argo CD.
+
+### Releasing
+
+1. Bump the version in `pyproject.toml` and `src/gdex_python_metrics/__init__.py`.
+2. Open a PR to `main` and merge it.
+3. Create release `v<version>` on `main`.
+4. Merge the deploy PR the workflow opens.
+5. Check `https://gdexms.k8s.ucar.edu/metrics/`.
+
+### One-time setup
+
+- Repository secrets `hub_user` / `hub_password`: the CIRRUS registry robot account for
+  the gdex project, the same as gdexms. Until both are set, the build workflow skips.
+- An Argo CD application for `helm/gdex-metrics` in namespace `rda` (CIRRUS).

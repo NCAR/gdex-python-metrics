@@ -1,0 +1,6 @@
+apiVersion: v2
+name: gdex-metrics
+description: GDEX usage reports (gdex-metrics) at gdexms.k8s.ucar.edu/metrics on CIRRUS, signed in through gdexms
+type: application
+version: 0.1.0          # Chart version; increment when templates change
+appVersion: "1.0.0"     # gdex-metrics version; keep in step with the image tag

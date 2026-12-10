@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}GDEX Usage Reports{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='metrics.css') }}">
+</head>
+<body>
+<header>
+  <a class="home" href="{{ url_for('index') }}">GDEX Usage Reports</a>
+  <span class="who">{{ user }} &middot; <a href="/" target="_top">GDEXMS</a> &middot; v{{ version }}</span>
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+{% block scripts %}{% endblock %}
+</body>
+</html>

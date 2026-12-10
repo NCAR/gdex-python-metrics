@@ -1,0 +1,39 @@
+# Two pods so a rollout or a pod restart never takes the reports down.
+replicaCount: 2
+
+webapp:
+  name: gdex-metrics                      # Name for k8s objects
+  group: gdexms                           # Group label shared with gdexms
+  path: /metrics                          # served under the gdexms host
+  tls:
+    # The gdexms host and its certificate: the gdexms Ingress (cert-manager runs there)
+    # owns incommon-cert-gdexms; this Ingress only uses it.
+    fqdn: gdexms.k8s.ucar.edu
+    secretName: incommon-cert-gdexms
+  ingress:
+    visibility: internal                  # internal = UCAR network/VPN only
+    # Traefik ForwardAuth middleware deployed by the gdexms chart: every request is checked
+    # by gdexms /auth/check, and the signed-in login arrives in X-Gdexms-User
+    middleware: rda-gdexms-auth@kubernetescrd
+  container:
+    image: hub.k8s.ucar.edu/gdex/gdex-metrics:1.0.0     # version of an image built by a GitHub release v<version>
+    port: 8080                            # gunicorn port (see Dockerfile)
+    requests:
+      memory: 256M
+      cpu: 0.25
+    limits:
+      memory: 1G                          # a large report is held in memory to sort and total
+      cpu: 1
+  # Plain (non-secret) env vars. The database defaults come from rda_python_common: the
+  # view tools read from the view-only server pgdb02.k8s.ucar.edu, login dssdb.
+  env:
+    METRICS_MAX_HTML_ROWS: "5000"         # rows shown on the page; the CSV download has all
+  # After changing a value in OpenBao, bump this to re-read the secrets and restart the pods.
+  secretsVersion: 1
+  secretStore: rda-ro                     # CIRRUS SecretStore for everything under kv/gdex
+  # Every property listed here must exist in OpenBao, or the ExternalSecret fails to sync
+  # and the pods cannot start.
+  secrets:
+    - envVar: PGDB01_DSSDBPASS            # dssdb password; pgdb02 shares pgdb01's passwords
+      path: gdex/pgdb01
+      property: dssdbpass

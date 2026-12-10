@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{{ report.title }} - GDEX Usage Reports{% endblock %}
+{% block content %}
+<h1>{{ report.title }} <span class="tool">{{ report.module }}</span></h1>
+
+<form method="get" action="{{ url_for('report', name=report.name) }}">
+<fieldset>
+  <legend>Columns</legend>
+  <label>Columns (-C) <input name="C" id="C" value="{{ form.get('C', '') }}" required size="30"
+         pattern="[{{ report.snms }}X]+" title="column letters"></label>
+  <label>Sort (-O) <input name="O" id="O" value="{{ form.get('O', '') }}" size="12"
+         title="column letters: UPPERCASE ascending, lowercase descending"></label>
+  <label>Row limit (-A) <input name="A" value="{{ form.get('A', '') }}" size="6" inputmode="numeric"></label>
+  {% if report.unit %}
+  <label>Size unit (-U) <select name="U">
+    {% for u in ['', 'B', 'K', 'M', 'G'] %}<option value="{{ u }}"{% if form.get('U', '') == u %} selected{% endif %}>{{ u or 'default' }}</option>{% endfor %}
+  </select></label>
+  {% endif %}
+  <p class="hint">Click a letter to add it to the columns; Shift+click adds it to the sort (lowercase with Alt for descending).</p>
+  <table class="letters">
+    <tr><th>Letter</th><th>Column</th><th>Type</th><th>Description</th></tr>
+    {% for sn, title, kind, help in report.columns %}
+    <tr><td><button type="button" class="letter" data-letter="{{ sn }}">{{ sn }}</button></td>
+        <td>{{ title }}</td><td>{{ kind }}</td><td>{{ help }}</td></tr>
+    {% endfor %}
+  </table>
+</fieldset>
+
+<fieldset>
+  <legend>Conditions (at least one)</legend>
+  <table class="conds">
+    <tr><th>Option</th><th>Values</th><th>Not</th><th>Description</th></tr>
+    {% for o in report.conditions %}
+    <tr>
+      <td>-{{ o.letter }}</td>
+      <td><input name="v_{{ o.letter }}" value="{{ form.get('v_' + o.letter, '') }}" size="28"
+                 placeholder="{{ 'from [to]' if o.multi == 'range' else 'values' }}: {{ o.hint }}"></td>
+      <td>{% if o.negate %}<input type="checkbox" name="n_{{ o.letter }}" value="1"{% if form.get('n_' + o.letter) %} checked{% endif %} title="invert (!)">{% endif %}</td>
+      <td>{{ o.help }}</td>
+    </tr>
+    {% endfor %}
+    {% for o in report.flags %}
+    <tr>
+      <td>-{{ o.letter }}</td>
+      <td><input type="checkbox" name="f_{{ o.letter }}" value="1"{% if form.get('f_' + o.letter) %} checked{% endif %}></td>
+      <td></td><td>{{ o.help }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="hint">Separate several values with spaces or commas.</p>
+</fieldset>
+<button type="submit" name="run" value="1">Run report</button>
+<a href="{{ url_for('report', name=report.name) }}">Clear</a>
+</form>
+
+{% if error %}
+<p class="error">{{ error }}</p>
+{% endif %}
+
+{% if result %}
+<section class="result">
+  <p class="meta">{{ result.rows|length }} row{{ '' if result.rows|length == 1 else 's' }} in {{ '%.1f'|format(elapsed) }} s
+    &middot; <a href="{{ csv_url }}">Download CSV</a>
+    &middot; command line: <code>{{ report.module }} {{ argv|join(' ') }}</code></p>
+  {% if shown < result.rows|length %}
+  <p class="warn">Showing the first {{ shown }} rows; the CSV has all {{ result.rows|length }}.</p>
+  {% endif %}
+  <table class="data">
+    <thead><tr>{% for t in result.titles %}<th{% if result.right[loop.index0] %} class="num"{% endif %}>{{ t }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for row in result.rows[:shown] %}
+      <tr>{% for v in row %}<td{% if result.right[loop.index0] %} class="num"{% endif %}>{{ fmt(v, result.precision[loop.index0]) }}</td>{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+    {% if result.totals %}
+    <tfoot><tr>{% for v in result.totals %}<td{% if result.right[loop.index0] %} class="num"{% endif %}>{{ fmt(v, result.precision[loop.index0]) }}</td>{% endfor %}</tr></tfoot>
+    {% endif %}
+  </table>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='metrics.js') }}"></script>
+{% endblock %}

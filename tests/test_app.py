@@ -1,0 +1,107 @@
+"""The web app with a fake report run (no database)."""
+
+import pytest
+
+from gdex_python_metrics.app import create_app
+from gdex_python_metrics.reports import ViewError
+
+TABLE = {
+   'columns': ['X', 'T', 'H', 'B'], 'titles': ['INDEX', 'DATASET', '#READ', 'MBYTEREAD'],
+   'right': [True, False, True, True], 'precision': [0, 0, 0, 3],
+   'rows': [[1, 'd627000', 1200, 3.5], [2, 'd633000', 7, 0.25]],
+   'totals': ['TOTAL', None, 1207, 3.75],
+}
+USER = {'X-Gdexms-User': 'zji'}
+
+
+@pytest.fixture
+def calls():
+   return []
+
+
+@pytest.fixture
+def client(calls):
+   def fake_run(report, argv):
+      calls.append((report.module, argv))
+      if '-y' in argv and argv[argv.index('-y') + 1] == '1999':
+         raise ViewError('viewallusage: No Usage Found For Given Conditions')
+      if '-y' in argv and argv[argv.index('-y') + 1] == '1998':
+         raise KeyError('E')
+      return TABLE
+   app = create_app({'TESTING': True, 'DEV_USER': None, 'RUN_REPORT': fake_run})
+   return app.test_client()
+
+
+def test_healthz_needs_no_user(client):
+   resp = client.get('/healthz')
+   assert resp.status_code == 200 and resp.json['status'] == 'ok'
+
+
+def test_pages_need_the_gdexms_user(client):
+   assert client.get('/metrics/').status_code == 401
+   assert client.get('/metrics/', headers={'X-Gdexms-User': "zji' or 1"}).status_code == 401
+   resp = client.get('/metrics/', headers=USER)
+   assert resp.status_code == 200 and b'viewallusage' in resp.data and b'zji' in resp.data
+
+
+def test_root_redirects(client):
+   resp = client.get('/metrics', headers=USER)
+   assert resp.status_code in (301, 302, 308) and resp.headers['Location'].endswith('/metrics/')
+
+
+def test_form_without_run(client, calls):
+   resp = client.get('/metrics/all', headers=USER)
+   assert resp.status_code == 200 and b'name="v_t"' in resp.data and not calls
+   assert client.get('/metrics/nosuch', headers=USER).status_code == 404
+
+
+def test_run_report(client, calls):
+   resp = client.get('/metrics/all?run=1&C=XTHB&v_y=2025&O=b', headers=USER)
+   assert resp.status_code == 200
+   assert calls == [('viewallusage', ['-C', 'XTHB', '-O', 'b', '-y', '2025'])]
+   page = resp.data.decode()
+   assert '1,200' in page and '3.500' in page and 'TOTAL' in page and '2 rows' in page
+   assert 'format=csv' in page and resp.headers['Cache-Control'] == 'no-store'
+
+
+def test_invalid_input_never_runs(client, calls):
+   resp = client.get("/metrics/all?run=1&C=TH&v_t=d1'--", headers=USER)
+   assert resp.status_code == 200 and b'invalid value' in resp.data and not calls
+
+
+def test_tool_errors_are_shown(client):
+   resp = client.get('/metrics/all?run=1&C=TH&v_y=1999', headers=USER)
+   assert b'No Usage Found For Given Conditions' in resp.data
+
+
+def test_unexpected_errors_are_hidden(client):
+   resp = client.get('/metrics/all?run=1&C=TH&v_y=1998', headers=USER)
+   assert resp.status_code == 200 and b'internal error' in resp.data and b'KeyError' not in resp.data
+
+
+def test_csv(client):
+   resp = client.get('/metrics/all?run=1&C=XTHB&v_y=2025&format=csv', headers=USER)
+   assert resp.mimetype == 'text/csv' and 'allusage.csv' in resp.headers['Content-Disposition']
+   lines = resp.data.decode().splitlines()
+   assert lines == ['INDEX,DATASET,#READ,MBYTEREAD', '1,d627000,1200,3.500', '2,d633000,7,0.250',
+                    'TOTAL,,1207,3.750']
+
+
+def test_row_cap(calls):
+   app = create_app({'TESTING': True, 'MAX_HTML_ROWS': 1, 'RUN_REPORT': lambda r, a: TABLE})
+   resp = app.test_client().get('/metrics/all?run=1&C=XTHB&v_y=2025', headers=USER)
+   page = resp.data.decode()
+   assert 'Showing the first 1 rows' in page and 'd633000' not in page
+
+
+def test_static(client):
+   assert client.get('/metrics/static/metrics.css').status_code == 200
+
+
+def test_cell_formats():
+   from decimal import Decimal
+   from gdex_python_metrics.app import csv_cell, format_cell
+   assert format_cell(Decimal('2107255229.3966'), 3) == '2,107,255,229.397'
+   assert format_cell(861156, 0) == '861,156' and format_cell(Decimal('5'), 0) == '5'
+   assert format_cell(None, 3) == '' and format_cell('d627000', 0) == 'd627000'
+   assert csv_cell(Decimal('0.25'), 3) == '0.250' and csv_cell(1200, 0) == '1200'

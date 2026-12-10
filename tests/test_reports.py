@@ -31,12 +31,18 @@ def test_option_kinds(reports):
    assert opts['y'].kind == 'year' and opts['m'].kind == 'month' and opts['q'].kind == 'quarter'
    assert opts['N'].kind == 'number' and opts['t'].kind == 'text'
    assert opts['w'].kind == 'flag' and not opts['a'].negate and opts['t'].negate
-   # left out: title/delimiter, notice options without a field, an option the tool ignores
-   for letter in 'HLEIVn':
+   # left out: title/delimiter
+   for letter in 'HLn':
       assert letter not in opts
-   # DSOWNER is not quoted by viewtdsusage: -S left out there, kept where it is quoted
-   assert 'S' not in reports['tds'].options and reports['all'].options['S'].kind == 'text'
-   assert 'v' not in reports['order'].options
+   # fixed in rda_python_metrics 3.0.22
+   assert (opts['E'].kind, opts['E'].multi, opts['E'].negate) == ('date', 'range', False)
+   assert (opts['I'].kind, opts['I'].multi) == ('number', 'list')
+   assert (opts['V'].kind, opts['V'].multi) == ('text', 'range')
+   for name in ('tds', 'osdf', 'aws', 'cod', 'all'):
+      assert reports[name].options['S'].kind == 'text'
+   assert reports['order'].options['v'].kind == 'text'
+   assert 'E' in reports['order'].options and 'I' not in reports['order'].options
+   assert 'l' not in reports['check'].options
    assert reports['check'].unit is None and 'B' in reports['check'].options
 
 
@@ -51,6 +57,26 @@ def test_build_argv(reports):
    i = argv.index('-o'); assert argv[i + 1:i + 3] == ['!', 'DSS']
    i = argv.index('-t'); assert argv[i + 1:i + 3] == ['d627000', 'd633%']
    i = argv.index('-D'); assert argv[i + 1] == '2025-01-01'
+
+
+def test_notice_options(reports):
+   argv = reports['all'].build_argv({'C': 'TH', 'v_t': 'd548000', 'v_E': '2024-11-01 2024-11-30'})
+   i = argv.index('-E'); assert argv[i + 1:i + 3] == ['2024-11-01', '2024-11-30']
+   argv = reports['web'].build_argv({'C': 'TH', 'v_t': 'd548000', 'v_I': '70, 71'})
+   i = argv.index('-I'); assert argv[i + 1:i + 3] == ['70', '71']
+
+
+@pytest.mark.parametrize('form, message', [
+   ({'C': 'TH', 'v_E': '2024-11-01'}, 'exactly one dataset'),
+   ({'C': 'TH', 'v_t': 'd548000 d627000', 'v_I': '70'}, 'exactly one dataset'),
+   ({'C': 'TH', 'v_t': 'd548000', 'n_t': '1', 'v_I': '70'}, 'exactly one dataset'),
+   ({'C': 'TH', 'v_t': 'd548000', 'v_I': '70', 'v_E': '2024-11-01'}, 'not both'),
+   ({'C': 'TH', 'v_t': 'd548000', 'v_I': '70x'}, 'invalid value'),
+   ({'C': 'TH', 'v_t': 'd548000', 'v_E': '2024-11'}, 'invalid value'),
+])
+def test_notice_errors(reports, form, message):
+   with pytest.raises(FormError, match=message):
+      reports['all'].build_argv(form)
 
 
 def test_negation_only_with_values(reports):

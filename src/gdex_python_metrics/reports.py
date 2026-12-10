@@ -55,10 +55,11 @@ KIND_HINT = {
    'quarter': "1 to 4",
    'unit': "B, K, M or G",
 }
-# options left out of the forms: report title and column delimiter (text output only),
-# and options the help files do not describe
+# options left out of the forms: report title and column delimiter (text output only)
 SKIP_OPTS = 'HL'
-UNDOCUMENTED = {'viewallusage': 'n', 'viewcodusage': 'n', 'viewcheckusage': 'l'}
+# email-notice options: no field of their own; the tool looks up the recipients of
+# the notices for one dataset (-t). (kind, multi)
+NOTICE_OPTS = {'E': ('date', 'range'), 'I': ('number', 'list')}
 
 
 class FormError(ValueError):
@@ -159,9 +160,8 @@ class Report:
       self.flags = []       # Option list, kind 'flag'
       self.conditions = []  # Option list, condition options
       self.unit = None      # Option for -U
-      skip = SKIP_OPTS + UNDOCUMENTED.get(module, '')
       for opt in vusg['OPTS']:
-         if opt in 'CAO' or opt in skip: continue
+         if opt in 'CAO' or opt in SKIP_OPTS: continue
          help = opthelp.get(opt, '')
          if opt in vusg['NOPT']:
             self.flags.append(Option(opt, 'flag', 'one', False, help))
@@ -170,6 +170,10 @@ class Report:
             self.unit = Option(opt, 'unit', 'one', False, help)
             continue
          sn = sns.get(opt)
+         if not sn and opt in NOTICE_OPTS:
+            kind, multi = NOTICE_OPTS[opt]
+            self.conditions.append(Option(opt, kind, multi, False, help))
+            continue
          kind = self.value_kind(opt, sn, flds, vusg)
          if not kind: continue
          if opt in vusg.get('RCND', ''):
@@ -177,7 +181,7 @@ class Report:
          elif opt in vusg.get('ACND', ''):
             multi = 'list'
          else:
-            continue     # neither: the tool builds no condition from it (e.g. -V of viewallusage)
+            continue     # neither: the tool builds no condition from it
          negate = opt in vusg.get('CNDS', '') and opt != 'a'
          self.conditions.append(Option(opt, kind, multi, negate, help, sn))
       self.options = {o.letter: o for o in self.flags + self.conditions}
@@ -187,9 +191,8 @@ class Report:
    def value_kind(opt, sn, flds, vusg):
       """The kind of value option opt takes, or None to leave it out.
 
-      Left out: options with no short field name (-E/-I notice options, -v of viewordusage:
-      the tools look them up in SNS and fail), and string fields the tool does not quote
-      (DSOWNER outside SFLD in viewtds/osdf/aws/codusage would reach SQL unquoted).
+      Left out: options with no field, and a DSOWNER field the tool does not quote
+      (outside SFLD it would reach SQL unquoted; none since rda_python_metrics 3.0.22).
       """
       fld = flds.get(sn) if sn else None
       if not fld: return None
@@ -239,7 +242,20 @@ class Report:
          if opt.negate and form.get('n_' + opt.letter):
             argv.append('!')
          argv += vals
+      self.check_notice(form, argv)
       return argv
+
+   def check_notice(self, form, argv):
+      """-E/-I select the recipients of one dataset's email notices: they need exactly
+      one -t dataset, not inverted, and only one of them."""
+      used = [o for o in NOTICE_OPTS if '-' + o in argv]
+      if not used: return
+      if len(used) > 1:
+         raise FormError("Use -E or -I, not both")
+      topt = self.options.get('t')
+      dsids = topt.values(form.get('v_t') or '') if topt else []
+      if len(dsids) != 1 or form.get('n_t'):
+         raise FormError("-{} needs exactly one dataset in -t".format(used[0]))
 
    def new_view(self):
       """A fresh view object for one run (the tools keep per-run state)."""

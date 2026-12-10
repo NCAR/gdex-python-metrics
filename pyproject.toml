@@ -18,7 +18,7 @@ classifiers = [
     "Development Status :: 1 - Planning",
 ]
 dependencies = [
-  "rda_python_metrics>=3.0.21",   # PgView.run_view()
+  "rda_python_metrics>=3.0.22",   # PgView.run_view(); option fixes
   "rda_python_common>=3.0.34",
   "psycopg[binary]",   # libpq bundled; the slim image has none
   "flask>=3.0",

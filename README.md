@@ -36,15 +36,11 @@ Report URLs are plain GET links that can be bookmarked or shared with other staf
 ### Options left out of the forms
 
 - `-H` (title) and `-L` (delimiter) only affect text output.
-- `-E`/`-I` (users notified of dataset updates) and `-v` of `viewordusage` have no field
-  mapping in the tools, so the tools fail on them.
-- `-V` of `viewallusage` is ignored by the tool.
-- `-S` (specialist) of `viewtdsusage`, `viewosdfusage`, `viewawsusage` and `viewcodusage`:
-  those tools put the login name into SQL without quotes.
-- Options their help files do not describe (`-n` of viewall/viewcodusage, `-l` of viewcheckusage).
 
-These are tool issues in rda_python_metrics. Once one is fixed there, its option can be
-added back in `src/gdex_python_metrics/reports.py`.
+`-E`/`-I` (users notified of dataset updates) need exactly one dataset in `-t`, and only
+one of the two can be used. The other options that rda_python_metrics 3.0.21 got wrong
+(`-v` of `viewordusage`, `-V` of `viewallusage`, `-S` of the TDS, OSDF, AWS and
+cloud-optimized tools) were fixed in 3.0.22 and are on the forms.
 
 ## How it works
 

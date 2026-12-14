@@ -1,6 +1,6 @@
 # gdex-metrics container image for CIRRUS.
 # Built and pushed to hub.k8s.ucar.edu by a GitHub Actions workflow; deployed by helm/gdex-metrics.
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

@@ -79,27 +79,39 @@ jobs:
         echo "rda=$RDA" >> "$GITHUB_OUTPUT"
         echo "gdex=$GDEX" >> "$GITHUB_OUTPUT"
         git diff
-    - name: Open the PR
+    - name: Open the PR, or finish one an earlier run left half done
       if: steps.bump.outputs.rda != ''
       env:
         RDA: ${{ steps.bump.outputs.rda }}
         GDEX: ${{ steps.bump.outputs.gdex }}
+        EVENT: ${{ github.event_name }}
       run: |
         BRANCH="rda-metrics-$RDA"
         if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null; then
-          echo "::notice::branch $BRANCH exists already (an open or unmerged PR); nothing to do"
+          echo "branch $BRANCH exists already (pushed by an earlier run)"
+        else
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git commit -am "Use rda_python_metrics $RDA; bump version to $GDEX"
+          git push origin "$BRANCH"
+        fi
+        STATE=$(gh pr list --head "$BRANCH" --state all --json state --jq '.[0].state // ""')
+        if [ "$STATE" = "MERGED" ] || [ "$STATE" = "CLOSED" ]; then
+          echo "::notice::the PR for $BRANCH is $STATE; nothing to do (delete the branch to open a new one)"
           exit 0
         fi
-        git config user.name "github-actions[bot]"
-        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-        git checkout -b "$BRANCH"
-        git commit -am "Use rda_python_metrics $RDA; bump version to $GDEX"
-        git push origin "$BRANCH"
-        gh pr create --base main --head "$BRANCH" --title "Use rda_python_metrics $RDA" --body \
-          "rda_python_metrics $RDA is on PyPI ([release notes](https://github.com/NCAR/rda-python-metrics/releases/tag/v$RDA)). This raises the minimum in pyproject.toml to $RDA and bumps gdex-metrics to $GDEX.
+        if [ -z "$STATE" ]; then
+          gh pr create --base main --head "$BRANCH" --title "Use rda_python_metrics $RDA" --body \
+            "rda_python_metrics $RDA is on PyPI ([release notes](https://github.com/NCAR/rda-python-metrics/releases/tag/v$RDA)). This raises the minimum in pyproject.toml to $RDA and bumps gdex-metrics to $GDEX.
 
         The report forms and guide pages come from the installed view tools, so nothing else should need to change; the CI below runs the tests against $RDA. After merging, create release v$GDEX on main to build the image, then merge its deploy PR.
 
-        Opened by the rda-metrics sync workflow (${{ github.event_name }})."
-        # the required "build" check: GITHUB_TOKEN's PR above starts no pull_request run
-        gh workflow run python-app.yml --ref "$BRANCH"
+        Opened by the rda-metrics sync workflow ($EVENT)."
+        fi
+        # the required "build" check: a GITHUB_TOKEN PR starts no pull_request run
+        if [ -z "$(gh run list --workflow python-app.yml --branch "$BRANCH" --limit 1 --json databaseId --jq '.[].databaseId')" ]; then
+          gh workflow run python-app.yml --ref "$BRANCH"
+        else
+          echo "CI has run on $BRANCH already"
+        fi

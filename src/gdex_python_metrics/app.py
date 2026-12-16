@@ -62,12 +62,13 @@ def sort_key(value):
    return None
 
 
-def append_values(ws, values):
-   """Append a row of values as data: openpyxl turns a string starting with '=' into a
-   formula, and these strings come from the database (organization names and the like)."""
-   ws.append(list(values))
-   for cell in ws[ws.max_row]:
-      if isinstance(cell.value, str) and cell.value.startswith('='):
+def append_values(ws, row, values):
+   """Write values as worksheet row `row`, as data: openpyxl turns a string starting with
+   '=' into a formula, and these strings come from the database (organization names and
+   the like). Cells are addressed directly; ws.max_row would rescan the sheet per row."""
+   for col, value in enumerate(values, 1):
+      cell = ws.cell(row=row, column=col, value=value)
+      if isinstance(value, str) and value.startswith('='):
          cell.data_type = 's'
 
 
@@ -199,13 +200,13 @@ def create_app(test_config=None):
       ws.append(result['titles'])
       for cell in ws[1]:
          cell.font = Font(bold=True)
-      for row in result['rows']:
-         append_values(ws, row)
-      last = ws.max_row
+      for n, row in enumerate(result['rows'], 2):
+         append_values(ws, n, row)
+      last = len(result['rows']) + 1
       if result['totals']:
-         append_values(ws, result['totals'])
-         for cell in ws[ws.max_row]:
-            cell.font = Font(bold=True)
+         append_values(ws, last + 1, result['totals'])
+         for col in range(1, len(result['totals']) + 1):
+            ws.cell(row=last + 1, column=col).font = Font(bold=True)
       prec = result['precision']
       for i, title in enumerate(result['titles']):
          col = get_column_letter(i + 1)

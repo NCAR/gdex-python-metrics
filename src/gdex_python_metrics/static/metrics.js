@@ -17,7 +17,11 @@ document.querySelectorAll('button.letter').forEach(function (btn) {
   if (!table) return;
   var tbody = table.tBodies[0];
   var rows = Array.prototype.slice.call(tbody.rows);   // original order
-  rows.forEach(function (row, i) { row.dataset.i = i; });
+  rows.forEach(function (row, i) {
+    row.dataset.i = i;
+    // text the filter searches: the report cells only, not the row number
+    row._text = Array.prototype.slice.call(row.cells, 1).map(function (td) { return td.textContent; }).join('\t').toLowerCase();
+  });
   var heads = table.tHead.rows[0].cells;
   var filter = document.getElementById('sheetFilter');
   var count = document.getElementById('sheetCount');
@@ -28,24 +32,25 @@ document.querySelectorAll('button.letter').forEach(function (btn) {
     var v = td.getAttribute('data-v');
     return v !== null ? { n: parseFloat(v) } : { s: td.textContent.trim().toLowerCase() };
   }
-  function compare(a, b) {
+  // sort order of two rows for direction dir (1 or -1); empty cells stay last either way
+  function compare(a, b, dir) {
     var x = cellKey(a, state.col), y = cellKey(b, state.col);
-    if ('n' in x && 'n' in y) return x.n - y.n;
-    if ('n' in x) return -1;
-    if ('n' in y) return 1;
+    var xe = x.s === '', ye = y.s === '';
+    if (xe || ye) return xe === ye ? 0 : (xe ? 1 : -1);
+    if ('n' in x && 'n' in y) return (x.n - y.n) * dir;
+    if ('n' in x) return -dir;
+    if ('n' in y) return dir;
     if (x.s === y.s) return 0;
-    if (x.s === '') return 1;   // empty cells last
-    if (y.s === '') return -1;
-    return x.s < y.s ? -1 : 1;
+    return (x.s < y.s ? -1 : 1) * dir;
   }
   function render() {
     var list = rows.slice();
     if (state.dir) {
-      list.sort(function (a, b) { return compare(a, b) * state.dir || a.dataset.i - b.dataset.i; });
+      list.sort(function (a, b) { return compare(a, b, state.dir) || a.dataset.i - b.dataset.i; });
     }
     var q = filter.value.trim().toLowerCase(), shown = 0;
     list.forEach(function (row) {
-      var hit = !q || row.textContent.toLowerCase().indexOf(q) >= 0;
+      var hit = !q || row._text.indexOf(q) >= 0;
       row.hidden = !hit;
       if (hit) row.cells[0].textContent = ++shown;   // row numbers follow the view
       tbody.appendChild(row);

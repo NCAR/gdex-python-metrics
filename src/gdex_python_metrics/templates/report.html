@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ report.title }} - GDEX Usage Reports{% endblock %}
 {% block content %}
-<h1>{{ report.title }} <span class="tool">{{ report.module }}</span></h1>
+<h1>{{ report.title }} <span class="tool">{{ report.module }}</span>
+  <a class="btn guide-btn" href="{{ url_for('guide', name=report.name) }}" target="_blank" rel="noopener" title="Opens in a new tab, so the form stays as it is">Guide</a></h1>
 
 <form method="get" action="{{ url_for('report', name=report.name) }}">
 <fieldset>

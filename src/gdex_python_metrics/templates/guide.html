@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ report.title }} guide - GDEX Usage Reports{% endblock %}
+{% block content %}
+<div class="guide-bar">
+  <a class="btn" href="{{ url_for('report', name=report.name) }}">Open the {{ report.title }} report</a>
+  <a href="{{ url_for('index') }}">All reports</a>
+</div>
+<article class="guide">
+<h1>{{ report.title }} <span class="tool">{{ guide.title }}</span></h1>
+<p class="lead">{{ guide.lead }}</p>
+{% for b in guide.intro %}{% if b.type == 'para' %}<p>{{ b.text }}</p>{% endif %}{% endfor %}
+<p class="hint">The guide is the command-line help of <code>{{ guide.title }}</code>. On this site the
+form fills in the options for you: Columns is <code>-C</code>, Sort is <code>-O</code>, and each
+condition row is the option of the same letter.</p>
+<nav class="toc" aria-label="Sections"><ul>
+{% for sec in guide.sections %}<li><a href="#{{ sec.id }}">{{ sec.title }}</a></li>{% endfor %}
+</ul></nav>
+{% for sec in guide.sections %}
+<section id="{{ sec.id }}">
+  <h2>{{ sec.title }}</h2>
+  {% for b in sec.blocks %}
+  {% if b.type == 'heading' %}<h{{ b.level }}>{{ b.text }}</h{{ b.level }}>
+  {% elif b.type == 'para' %}<p>{{ b.text }}</p>
+  {% elif b.type == 'pre' %}<pre>{{ b.text }}</pre>
+  {% elif b.type == 'command' %}<pre class="cmd">{{ b.text }}</pre>
+  {% elif b.type == 'rules' %}<ol class="rules">{% for text, extra in b['items'] %}<li>{{ text }}{% if extra %}<pre>{{ extra }}</pre>{% endif %}</li>{% endfor %}</ol>
+  {% elif b.type == 'columns' %}
+  <table class="gtable"><thead><tr><th>Letter</th><th>Name</th><th>Description</th></tr></thead><tbody>
+  {% for letter, star, cname, desc, sub in b.rows %}<tr><td><code>{{ letter }}</code>{% if star %}<span class="star" title="can show zero usage with -z">*</span>{% endif %}</td><td>{{ cname }}</td><td>{{ desc }}
+    {% if sub %}<dl class="values">{% for code, text in sub %}<dt><code>{{ code }}</code></dt><dd>{{ text }}</dd>{% endfor %}</dl>{% endif %}</td></tr>{% endfor %}
+  </tbody></table>
+  {% elif b.type == 'options' %}
+  <table class="gtable"><thead><tr><th>Option</th><th>Values</th><th>Description</th></tr></thead><tbody>
+  {% for opt, arg, desc in b.rows %}<tr><td><code>{{ opt }}</code></td><td>{{ arg }}</td><td>{{ desc }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+  {% endfor %}
+</section>
+{% endfor %}
+</article>
+{% endblock %}

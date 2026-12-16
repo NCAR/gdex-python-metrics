@@ -40,6 +40,11 @@ heading row, row numbers and totals stay in view while you scroll. The page show
   sheet with the command line.
 - **Download CSV**: all rows as text.
 - **Download view (CSV)**: only the rows on the page, in the current sort and filter.
+
+Each report has a **Guide** button (on the main page and next to the report title): the
+tool's command-line help (`<tool>.usg` in rda_python_metrics) converted to an HTML page at
+`/metrics/<report>/guide`, with sections, column and option tables and examples. It is
+converted from the installed library, so it always matches the tool the report runs.
 Report URLs are plain GET links that can be bookmarked or shared with other staff.
 
 ### Options left out of the forms

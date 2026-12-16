@@ -1,9 +1,14 @@
 {% extends "base.html" %}
 {% block content %}
 <p>Usage reports from GDEXDB, the same as the <code>view*usage</code> command-line tools.</p>
-<ul class="reports">
+<table class="reports">
+  <thead><tr><th>Report</th><th>Command-line tool</th><th>Guide</th></tr></thead>
+  <tbody>
 {% for r in reports %}
-  <li><a href="{{ url_for('report', name=r.name) }}">{{ r.title }}</a> <span class="tool">{{ r.module }}</span></li>
+  <tr><td><a href="{{ url_for('report', name=r.name) }}">{{ r.title }}</a></td>
+      <td><span class="tool">{{ r.module }}</span></td>
+      <td><a class="btn guide-btn" href="{{ url_for('guide', name=r.name) }}" title="How to use the {{ r.title }} report">Guide</a></td></tr>
 {% endfor %}
-</ul>
+  </tbody>
+</table>
 {% endblock %}

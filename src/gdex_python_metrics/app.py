@@ -31,6 +31,7 @@ from flask import Flask, Response, abort, render_template, request, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import __version__
+from .guide import load_guide
 from .reports import FormError, ViewError, get_reports, run_report
 
 PREFIX = '/metrics'
@@ -132,6 +133,15 @@ def create_app(test_config=None):
    @app.get(PREFIX + '/')
    def index():
       return render_template('index.html', reports=get_reports().values(), user=current_user(),
+                             version=__version__)
+
+   @app.get(PREFIX + '/<name>/guide')
+   def guide(name):
+      rpt = get_reports().get(name)
+      doc = load_guide(rpt.module) if rpt else None
+      if not doc:
+         abort(404)
+      return render_template('guide.html', report=rpt, guide=doc, user=current_user(),
                              version=__version__)
 
    @app.get(PREFIX + '/<name>')

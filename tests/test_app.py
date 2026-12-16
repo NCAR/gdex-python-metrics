@@ -135,3 +135,19 @@ def test_cell_formats():
    assert format_cell(861156, 0) == '861,156' and format_cell(Decimal('5'), 0) == '5'
    assert format_cell(None, 3) == '' and format_cell('d627000', 0) == 'd627000'
    assert csv_cell(Decimal('0.25'), 3) == '0.250' and csv_cell(1200, 0) == '1200'
+
+
+def test_guide_pages(client):
+   from gdex_python_metrics.reports import REPORTS
+   index = client.get('/metrics/', headers=USER).get_data(as_text=True)
+   for name, module, title in REPORTS:
+      assert '/metrics/{}/guide'.format(name) in index
+      page = client.get('/metrics/{}/guide'.format(name), headers=USER).get_data(as_text=True)
+      assert module in page and 'id="basic-rules"' in page and 'id="condition-options"' in page
+      assert '<table class="gtable">' in page and '<pre class="cmd">' in page
+   page = client.get('/metrics/aws/guide', headers=USER).get_data(as_text=True)
+   assert '<code>-y</code></td><td>YearList</td><td>Reads in these years (YYYY).' in page
+   assert '<code>D</code><span class="star"' in page and 'DATE' in page
+   assert 'href="/metrics/aws/guide"' in client.get('/metrics/aws', headers=USER).get_data(as_text=True)
+   assert client.get('/metrics/nosuch/guide', headers=USER).status_code == 404
+   assert client.get('/metrics/aws/guide').status_code == 401

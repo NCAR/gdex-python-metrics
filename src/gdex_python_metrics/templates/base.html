@@ -4,16 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}GDEX Usage Reports{% endblock %}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="{{ url_for('static', filename='gdex_site.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='metrics.css') }}">
 </head>
 <body>
-<header>
-  <a class="home" href="{{ url_for('index') }}">GDEX Usage Reports</a>
-  <span class="who">{{ user }} &middot; <a href="/" target="_top">GDEXMS</a> &middot; v{{ version }}</span>
-</header>
-<main>
+{% include '_gdex_header.html' %}
+<div class="pagebar"><div class="gdex-wrap">
+  <h1><a href="{{ url_for('index') }}">GDEX Usage Reports</a></h1>
+  <span class="user">{{ user }} &middot; <a href="/">Staff Dashboard</a></span>
+</div></div>
+<main class="gdex-wrap">
 {% block content %}{% endblock %}
+<p class="pagefoot">gdex-metrics {{ version }}</p>
 </main>
+{% include '_gdex_footer.html' %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

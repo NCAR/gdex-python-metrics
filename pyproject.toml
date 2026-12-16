@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "gdex_python_metrics"
-version = "1.0.0"
+version = "1.0.1"
 authors = [
   { name="Zaihua Ji", email="zji@ucar.edu" },
 ]
@@ -37,4 +37,4 @@ pythonpath = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-gdex_python_metrics = ["static/*", "templates/*.html"]
+gdex_python_metrics = ["static/*", "static/images/gdex/*", "templates/*.html"]

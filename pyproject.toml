@@ -23,6 +23,7 @@ dependencies = [
   "psycopg[binary]",   # libpq bundled; the slim image has none
   "flask>=3.0",
   "gunicorn>=22.0",
+  "openpyxl>=3.1",   # Excel (.xlsx) download of a report
 ]
 
 [tool.pytest.ini_options]

@@ -25,4 +25,55 @@ table.data th, table.data td { border: 1px solid #ddd; padding: 3px 8px; }
 table.data th { background: #f2f4f7; }
 table.data .num { text-align: right; font-variant-numeric: tabular-nums; }
 table.data tfoot td { font-weight: 600; background: #f8f8f8; }
-ul.reports li { margin: 4px 0; }
+/* result table as a spreadsheet: scrolls in its own box, heading row and row numbers stay put */
+.sheet-bar { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin: 8px 0; }
+.sheet-filter input { min-width: 220px; }
+.sheet-count { color: #5b6b80; font-size: 13px; }
+.sheet-downloads { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.sheet-downloads .dl, .sheet-downloads button { font-size: 13px; padding: 3px 12px; border-radius: 12px; border: 1px solid #0057C2; color: #0057C2; background: #fff; text-decoration: none; cursor: pointer; font-family: inherit; }
+.sheet-downloads .dl:first-child { background: #0057C2; color: #fff; }
+.sheet-downloads .dl:hover, .sheet-downloads button:hover { background: #00357A; border-color: #00357A; color: #fff; }
+.sheet { max-height: 70vh; overflow: auto; border: 1px solid #d8dfe8; }
+.sheet table.data { margin: 0; border-collapse: separate; border-spacing: 0; }
+.sheet table.data th, .sheet table.data td { border: 0; border-right: 1px solid #e3e8ef; border-bottom: 1px solid #e3e8ef; white-space: nowrap; }
+.sheet thead th { position: sticky; top: 0; z-index: 2; padding: 0; }
+.sheet thead th button { all: unset; display: block; box-sizing: border-box; width: 100%; padding: 4px 20px 4px 8px; cursor: pointer; position: relative; font-weight: 600; }
+.sheet thead th.num button { text-align: right; }
+.sheet thead th button:hover { background: #e3e9f2; }
+.sheet thead th button:focus-visible { outline: 2px solid #0057C2; outline-offset: -2px; }
+.sheet thead th button::after { content: "\2195"; position: absolute; right: 6px; color: #9aa7b8; font-weight: 400; }
+.sheet thead th[aria-sort="ascending"] button::after { content: "\25B2"; color: #0057C2; }
+.sheet thead th[aria-sort="descending"] button::after { content: "\25BC"; color: #0057C2; }
+.sheet tfoot td { position: sticky; bottom: 0; z-index: 1; }
+.sheet .rn { position: sticky; left: 0; z-index: 1; background: #f2f4f7; color: #5b6b80; text-align: right; font-variant-numeric: tabular-nums; }
+.sheet thead th.rn { z-index: 3; padding: 4px 8px; }
+.sheet tbody tr:nth-child(even) td:not(.rn) { background: #fafbfc; }
+.sheet tbody tr:hover td:not(.rn) { background: #eef4fc; }
+/* Guide buttons and the guide pages (the tools' .usg help as HTML) */
+a.btn { display: inline-block; font-size: 13px; font-weight: 600; padding: 2px 12px; border-radius: 12px; border: 1px solid #0057C2; color: #0057C2; background: #fff; text-decoration: none; vertical-align: middle; }
+a.btn:hover { background: #0057C2; color: #fff; }
+h1 a.guide-btn { margin-left: 8px; }
+table.reports { border-collapse: collapse; margin: 8px 0; }
+table.reports th, table.reports td { padding: 5px 16px 5px 0; text-align: left; border-bottom: 1px solid #e3e8ef; }
+table.reports th { font-size: 13px; color: #5b6b80; font-weight: 600; }
+table.reports .guide-btn { font-size: 12px; padding: 1px 10px; }
+.guide-bar { display: flex; gap: 16px; align-items: center; margin-bottom: 8px; }
+.guide { max-width: 960px; line-height: 1.5; }
+.guide .lead { font-size: 16px; }
+.guide h2 { font-size: 17px; margin: 24px 0 8px; padding-bottom: 4px; border-bottom: 1px solid #d8dfe8; }
+.guide h3 { font-size: 15px; margin: 16px 0 6px; }
+.guide h4 { font-size: 14px; margin: 12px 0 4px; color: #5b6b80; }
+.guide pre { background: #f2f4f7; border: 1px solid #e3e8ef; border-radius: 4px; padding: 8px 12px; overflow-x: auto; font-size: 13px; }
+.guide pre.cmd { background: #011837; color: #e6edf6; border-color: #011837; }
+.guide code { font-family: ui-monospace, monospace; font-size: 13px; background: #f2f4f7; padding: 0 3px; border-radius: 3px; }
+.guide .toc ul { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.guide ol.rules li { margin: 4px 0; }
+.guide ol.rules pre { margin: 4px 0; }
+table.gtable { border-collapse: collapse; margin: 6px 0 12px; font-size: 13px; }
+table.gtable th, table.gtable td { border-bottom: 1px solid #e3e8ef; padding: 3px 10px; text-align: left; vertical-align: top; }
+table.gtable th { background: #f2f4f7; }
+table.gtable td:first-child { white-space: nowrap; }
+table.gtable td:nth-child(2) { white-space: nowrap; }
+.guide .star { color: #0057C2; font-weight: 600; }
+.guide dl.values { display: grid; grid-template-columns: max-content 1fr; gap: 1px 10px; margin: 4px 0 2px; }
+.guide dl.values dt, .guide dl.values dd { margin: 0; }

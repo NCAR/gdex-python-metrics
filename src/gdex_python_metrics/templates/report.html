@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ report.title }} - GDEX Usage Reports{% endblock %}
 {% block content %}
-<h1>{{ report.title }} <span class="tool">{{ report.module }}</span></h1>
+<h1>{{ report.title }} <span class="tool">{{ report.module }}</span>
+  <a class="btn guide-btn" href="{{ url_for('guide', name=report.name) }}" target="_blank" rel="noopener" title="Opens in a new tab, so the form stays as it is">Guide</a></h1>
 
 <form method="get" action="{{ url_for('report', name=report.name) }}">
 <fieldset>
@@ -60,22 +61,33 @@
 {% if result %}
 <section class="result">
   <p class="meta">{{ result.rows|length }} row{{ '' if result.rows|length == 1 else 's' }} in {{ '%.1f'|format(elapsed) }} s
-    &middot; <a href="{{ csv_url }}">Download CSV</a>
     &middot; command line: <code>{{ report.module }} {{ argv|join(' ') }}</code></p>
+  <div class="sheet-bar">
+    <label class="sheet-filter">Filter rows <input type="search" id="sheetFilter" placeholder="text in any column" autocomplete="off"></label>
+    <span id="sheetCount" class="sheet-count"></span>
+    <span class="sheet-downloads">
+      <a class="dl" href="{{ xlsx_url }}" title="All rows as an Excel workbook (numbers kept as numbers, AutoFilter on)">Download Excel (.xlsx)</a>
+      <a class="dl" href="{{ csv_url }}" title="All rows as comma-separated text">Download CSV</a>
+      <button type="button" id="sheetCsv" title="Only the rows shown, in the current sort and filter">Download view (CSV)</button>
+    </span>
+  </div>
   {% if shown < result.rows|length %}
-  <p class="warn">Showing the first {{ shown }} rows; the CSV has all {{ result.rows|length }}.</p>
+  <p class="warn">Showing the first {{ shown }} rows; sorting and filtering here use those rows only. The Excel and CSV downloads have all {{ result.rows|length }}.</p>
   {% endif %}
-  <table class="data">
-    <thead><tr>{% for t in result.titles %}<th{% if result.right[loop.index0] %} class="num"{% endif %}>{{ t }}</th>{% endfor %}</tr></thead>
+  <p class="hint">Click a column heading to sort (again for descending, a third time for the original order).{% if result.totals %} The totals row is for all rows and does not change with the filter.{% endif %}</p>
+  <div class="sheet">
+  <table class="data" id="sheet" data-name="{{ report.name }}usage">
+    <thead><tr><th class="rn" scope="col">#</th>{% for t in result.titles %}<th scope="col" aria-sort="none" data-col="{{ loop.index0 }}"{% if result.right[loop.index0] %} class="num"{% endif %}><button type="button">{{ t }}</button></th>{% endfor %}</tr></thead>
     <tbody>
     {% for row in result.rows[:shown] %}
-      <tr>{% for v in row %}<td{% if result.right[loop.index0] %} class="num"{% endif %}>{{ fmt(v, result.precision[loop.index0]) }}</td>{% endfor %}</tr>
+      <tr><td class="rn">{{ loop.index }}</td>{% for v in row %}{% set k = sort_key(v) %}<td{% if result.right[loop.index0] %} class="num"{% endif %}{% if k is not none %} data-v="{{ k }}"{% endif %}>{{ fmt(v, result.precision[loop.index0]) }}</td>{% endfor %}</tr>
     {% endfor %}
     </tbody>
     {% if result.totals %}
-    <tfoot><tr>{% for v in result.totals %}<td{% if result.right[loop.index0] %} class="num"{% endif %}>{{ fmt(v, result.precision[loop.index0]) }}</td>{% endfor %}</tr></tfoot>
+    <tfoot><tr><td class="rn"></td>{% for v in result.totals %}<td{% if result.right[loop.index0] %} class="num"{% endif %}>{{ fmt(v, result.precision[loop.index0]) }}</td>{% endfor %}</tr></tfoot>
     {% endif %}
   </table>
+  </div>
 </section>
 {% endif %}
 {% endblock %}

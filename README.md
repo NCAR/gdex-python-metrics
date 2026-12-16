@@ -30,7 +30,21 @@ Each form has the tool's command-line options:
 - Flags such as **-w** (no totals) and **-z** (include zero usage).
 
 The result page shows the matching command line, so a report can be rerun in a terminal.
-The page shows up to 5000 rows (`METRICS_MAX_HTML_ROWS`). **Download CSV** has all of them.
+The result works like a small spreadsheet: click a column heading to sort (ascending,
+descending, original order), type in **Filter rows** to keep only matching rows, and the
+heading row, row numbers and totals stay in view while you scroll. The page shows up to
+5000 rows (`METRICS_MAX_HTML_ROWS`); sorting and filtering there use those rows.
+
+- **Download Excel (.xlsx)**: all rows, numbers kept as numbers with the report's decimal
+  places, heading row frozen, AutoFilter on (sort and filter in Excel), plus a `command`
+  sheet with the command line.
+- **Download CSV**: all rows as text.
+- **Download view (CSV)**: only the rows on the page, in the current sort and filter.
+
+Each report has a **Guide** button (on the main page and next to the report title): the
+tool's command-line help (`<tool>.usg` in rda_python_metrics) converted to an HTML page at
+`/metrics/<report>/guide`, with sections, column and option tables and examples. It is
+converted from the installed library, so it always matches the tool the report runs.
 Report URLs are plain GET links that can be bookmarked or shared with other staff.
 
 ### Options left out of the forms

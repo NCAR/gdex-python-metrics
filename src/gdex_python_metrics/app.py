@@ -23,10 +23,15 @@ import re
 import socket
 import time
 
+from openpyxl import Workbook
+from openpyxl.styles import Font
+from openpyxl.utils import get_column_letter
+
 from flask import Flask, Response, abort, render_template, request, url_for
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import __version__
+from .guide import load_guide
 from .reports import FormError, ViewError, get_reports, run_report
 
 PREFIX = '/metrics'
@@ -48,6 +53,27 @@ def csv_cell(value, precision):
    if precision and isinstance(value, numbers.Number) and not isinstance(value, bool):
       return '{:.{}f}'.format(value, precision)
    return str(value)
+
+
+def sort_key(value):
+   """The value the browser sorts a cell by (data-v), or None to sort by its text."""
+   if isinstance(value, numbers.Number) and not isinstance(value, bool):
+      return value
+   return None
+
+
+def append_values(ws, row, values):
+   """Write values as worksheet row `row`, as data: openpyxl turns a string starting with
+   '=' into a formula, and these strings come from the database (organization names and
+   the like). Cells are addressed directly; ws.max_row would rescan the sheet per row."""
+   for col, value in enumerate(values, 1):
+      cell = ws.cell(row=row, column=col, value=value)
+      if isinstance(value, str) and value.startswith('='):
+         cell.data_type = 's'
+
+
+def excel_format(precision):
+   return '#,##0.' + '0' * precision if precision else '#,##0'
 
 
 def create_app(test_config=None):
@@ -110,6 +136,15 @@ def create_app(test_config=None):
       return render_template('index.html', reports=get_reports().values(), user=current_user(),
                              version=__version__)
 
+   @app.get(PREFIX + '/<name>/guide')
+   def guide(name):
+      rpt = get_reports().get(name)
+      doc = load_guide(rpt.module) if rpt else None
+      if not doc:
+         abort(404)
+      return render_template('guide.html', report=rpt, guide=doc, user=current_user(),
+                             version=__version__)
+
    @app.get(PREFIX + '/<name>')
    def report(name):
       rpt = get_reports().get(name)
@@ -133,12 +168,16 @@ def create_app(test_config=None):
             error = 'The report failed with an internal error; it has been logged.'
          if result is not None and form.get('format') == 'csv':
             return csv_response(name, result)
+         if result is not None and form.get('format') == 'xlsx':
+            return xlsx_response(name, rpt, result, argv)
          if result is not None:
             shown = min(len(result['rows']), app.config['MAX_HTML_ROWS'])
       return render_template('report.html', report=rpt, form=form, result=result, error=error,
                              argv=argv, elapsed=elapsed, shown=shown, fmt=format_cell,
                              user=current_user(), version=__version__,
-                             csv_url=url_for('report', name=name, **dict(form.items(), format='csv')))
+                             sort_key=sort_key,
+                             csv_url=url_for('report', name=name, **dict(form.items(), format='csv')),
+                             xlsx_url=url_for('report', name=name, **dict(form.items(), format='xlsx')))
 
    def csv_response(name, result):
       buf = io.StringIO()
@@ -151,6 +190,44 @@ def create_app(test_config=None):
          out.writerow([csv_cell(v, prec[i]) for i, v in enumerate(result['totals'])])
       resp = Response(buf.getvalue(), mimetype='text/csv')
       resp.headers['Content-Disposition'] = 'attachment; filename="{}usage.csv"'.format(name)
+      return resp
+
+   def xlsx_response(name, rpt, result, argv):
+      """All rows as an Excel workbook: numbers stay numbers, header frozen, AutoFilter on."""
+      wb = Workbook()
+      ws = wb.active
+      ws.title = name[:31]
+      ws.append(result['titles'])
+      for cell in ws[1]:
+         cell.font = Font(bold=True)
+      for n, row in enumerate(result['rows'], 2):
+         append_values(ws, n, row)
+      last = len(result['rows']) + 1
+      if result['totals']:
+         append_values(ws, last + 1, result['totals'])
+         for col in range(1, len(result['totals']) + 1):
+            ws.cell(row=last + 1, column=col).font = Font(bold=True)
+      prec = result['precision']
+      for i, title in enumerate(result['titles']):
+         col = get_column_letter(i + 1)
+         width = len(str(title))
+         for (cell,) in ws.iter_rows(min_col=i + 1, max_col=i + 1, min_row=2):
+            if isinstance(cell.value, numbers.Number) and not isinstance(cell.value, bool):
+               cell.number_format = excel_format(prec[i])
+               width = max(width, len(format_cell(cell.value, prec[i])))
+            elif cell.value is not None:
+               width = max(width, len(str(cell.value)))
+         ws.column_dimensions[col].width = min(width + 2, 60)
+      ws.freeze_panes = 'A2'
+      ws.auto_filter.ref = 'A1:{}{}'.format(get_column_letter(len(result['titles'])), last)
+      cmd = wb.create_sheet('command')
+      cmd.append(['report', rpt.title])
+      cmd.append(['command line', '{} {}'.format(rpt.module, ' '.join(argv))])
+      buf = io.BytesIO()
+      wb.save(buf)
+      resp = Response(buf.getvalue(),
+                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      resp.headers['Content-Disposition'] = 'attachment; filename="{}usage.xlsx"'.format(name)
       return resp
 
    return app

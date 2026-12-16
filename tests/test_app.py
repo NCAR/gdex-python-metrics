@@ -71,6 +71,9 @@ def test_run_report(client, calls):
    page = resp.data.decode()
    assert '1,200' in page and '3.500' in page and 'TOTAL' in page and '2 rows' in page
    assert 'format=csv' in page and resp.headers['Cache-Control'] == 'no-store'
+   # spreadsheet view: sortable headings, numeric sort keys, Excel download
+   assert 'id="sheet"' in page and 'aria-sort="none"' in page and 'format=xlsx' in page
+   assert 'data-v="1200"' in page and 'data-v="3.5"' in page
 
 
 def test_invalid_input_never_runs(client, calls):
@@ -96,11 +99,29 @@ def test_csv(client):
                     'TOTAL,,1207,3.750']
 
 
+def test_xlsx(calls):
+   from io import BytesIO
+   from openpyxl import load_workbook
+   table = dict(TABLE, rows=TABLE['rows'] + [[3, '=HYPERLINK("http://x","y")', 1, 0.5]])
+   app = create_app({'TESTING': True, 'RUN_REPORT': lambda r, a: table})
+   resp = app.test_client().get('/metrics/all?run=1&C=XTHB&v_y=2025&format=xlsx', headers=USER)
+   assert resp.status_code == 200 and 'allusage.xlsx' in resp.headers['Content-Disposition']
+   wb = load_workbook(BytesIO(resp.data))
+   ws = wb['all']
+   rows = [[c.value for c in r] for r in ws.iter_rows()]
+   assert rows[0] == ['INDEX', 'DATASET', '#READ', 'MBYTEREAD']
+   assert rows[1] == [1, 'd627000', 1200, 3.5] and rows[-1] == ['TOTAL', None, 1207, 3.75]
+   assert ws['C2'].number_format == '#,##0' and ws['D2'].number_format == '#,##0.000'
+   assert ws['B4'].data_type == 's'   # a database string is never a formula
+   assert ws.freeze_panes == 'A2' and ws.auto_filter.ref == 'A1:D4'   # totals row outside the filter
+   assert wb['command']['B2'].value == 'viewallusage -C XTHB -y 2025'
+
+
 def test_row_cap(calls):
    app = create_app({'TESTING': True, 'MAX_HTML_ROWS': 1, 'RUN_REPORT': lambda r, a: TABLE})
    resp = app.test_client().get('/metrics/all?run=1&C=XTHB&v_y=2025', headers=USER)
    page = resp.data.decode()
-   assert 'Showing the first 1 rows' in page and 'd633000' not in page
+   assert 'Showing the first 1 rows' in page and 'd633000' not in page and 'have all 2' in page
 
 
 def test_static(client):
@@ -114,3 +135,19 @@ def test_cell_formats():
    assert format_cell(861156, 0) == '861,156' and format_cell(Decimal('5'), 0) == '5'
    assert format_cell(None, 3) == '' and format_cell('d627000', 0) == 'd627000'
    assert csv_cell(Decimal('0.25'), 3) == '0.250' and csv_cell(1200, 0) == '1200'
+
+
+def test_guide_pages(client):
+   from gdex_python_metrics.reports import REPORTS
+   index = client.get('/metrics/', headers=USER).get_data(as_text=True)
+   for name, module, title in REPORTS:
+      assert '/metrics/{}/guide'.format(name) in index
+      page = client.get('/metrics/{}/guide'.format(name), headers=USER).get_data(as_text=True)
+      assert module in page and 'id="basic-rules"' in page and 'id="condition-options"' in page
+      assert '<table class="gtable">' in page and '<pre class="cmd">' in page
+   page = client.get('/metrics/aws/guide', headers=USER).get_data(as_text=True)
+   assert '<code>-y</code></td><td>YearList</td><td>Reads in these years (YYYY).' in page
+   assert '<code>D</code><span class="star"' in page and 'DATE' in page
+   assert 'href="/metrics/aws/guide"' in client.get('/metrics/aws', headers=USER).get_data(as_text=True)
+   assert client.get('/metrics/nosuch/guide', headers=USER).status_code == 404
+   assert client.get('/metrics/aws/guide').status_code == 401

@@ -1,0 +1,29 @@
+{# GDEX site header, copied from gdexms (templates/_gdex_header.html) to match https://gdex.ucar.edu; Sign Out is the gdexms /logout on the same host #}
+{% set gdex = 'https://gdex.ucar.edu' %}
+<header class="gdex-header">
+   <div class="top gdex-wrap">
+      <a class="logo" href="{{ gdex }}/"><img src="{{ url_for('static', filename='images/gdex/logo-ncar.png') }}" alt="NSF NCAR"></a>
+      <div class="site-name"><a href="{{ gdex }}/">Geoscience Data Exchange (GDEX)</a></div>
+      <div class="utility">
+         <a href="mailto:datahelp@ucar.edu">Contact Us</a>
+         <a href="{{ gdex }}/dashboard/">User Dashboard</a>
+         {% if user %}<a href="/logout">Sign Out</a>{% endif %}
+      </div>
+   </div>
+   <nav class="menu" aria-label="GDEX">
+      <div class="gdex-wrap">
+         <ul>
+            <li><a href="{{ gdex }}/gsearch/dataset-search/">Find Data</a></li>
+            <li><a href="{{ gdex }}/about-gdex/">About</a></li>
+            <li><a href="{{ gdex }}/resources/">Resources</a></li>
+            <li><a href="{{ gdex }}/support/">Support</a></li>
+            <li><a href="{{ gdex }}/news/">News</a></li>
+         </ul>
+         <form action="{{ gdex }}/gsearch/dataset-search/" role="search">
+            <label class="sr-only" for="gdexSiteSearch">Search</label>
+            <input id="gdexSiteSearch" type="search" name="q" placeholder="Search" aria-label="Search">
+            <button type="submit">Search GDEX</button>
+         </form>
+      </div>
+   </nav>
+</header>

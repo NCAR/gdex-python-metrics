@@ -37,4 +37,4 @@ pythonpath = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-gdex_python_metrics = ["static/*", "templates/*.html"]
+gdex_python_metrics = ["static/*", "static/images/gdex/*", "templates/*.html"]

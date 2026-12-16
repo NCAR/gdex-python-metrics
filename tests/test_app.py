@@ -44,6 +44,15 @@ def test_pages_need_the_gdexms_user(client):
    assert resp.status_code == 200 and b'viewallusage' in resp.data and b'zji' in resp.data
 
 
+def test_gdex_site_header_and_footer(client):
+   page = client.get('/metrics/', headers=USER).get_data(as_text=True)
+   assert 'class="gdex-header"' in page and 'class="gdex-footer"' in page
+   assert '/metrics/static/images/gdex/logo-ncar.png' in page and 'href="/logout"' in page
+   for name in ('gdex_site.css', 'images/gdex/logo-ncar.png', 'images/gdex/nsf-logo.png',
+                'images/gdex/coretrustseal.png'):
+      assert client.get('/metrics/static/' + name).status_code == 200
+
+
 def test_root_redirects(client):
    resp = client.get('/metrics', headers=USER)
    assert resp.status_code in (301, 302, 308) and resp.headers['Location'].endswith('/metrics/')

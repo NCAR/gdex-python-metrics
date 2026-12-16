@@ -67,6 +67,11 @@ def create_app(test_config=None):
       app.config.update(test_config)
    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
+   @app.context_processor
+   def gdex_site():
+      # copyright year in the GDEX site footer (templates/_gdex_footer.html)
+      return {'gdex_year': time.strftime('%Y')}
+
    def current_user():
       user = request.headers.get(USER_HEADER) or app.config['DEV_USER']
       return user if user and LOGIN_RE.fullmatch(user) else None

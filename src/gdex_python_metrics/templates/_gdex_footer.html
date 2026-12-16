@@ -1,0 +1,66 @@
+{# GDEX site footer, copied from gdexms (templates/_gdex_footer.html) to match https://gdex.ucar.edu #}
+<footer class="gdex-footer">
+   <div class="org">
+      <div class="gdex-wrap">
+         <details class="ncar">
+            <summary>NSF NCAR</summary>
+            <ul>
+               <li><a href="https://ncar.ucar.edu/">NSF NCAR Homepage</a></li>
+               <li><a href="https://www2.acom.ucar.edu/">ACOM | Atmospheric Chemistry Observations &amp; Modeling</a></li>
+               <li><a href="https://www.cgd.ucar.edu/">CGD Laboratory</a></li>
+               <li><a href="https://www2.cisl.ucar.edu/">CISL | Computational &amp; Information Systems</a></li>
+               <li><a href="https://edec.ucar.edu/">EdEC | Education, Engagement &amp; Early-Career Development</a></li>
+               <li><a href="https://www.eol.ucar.edu/">EOL | Earth Observing Laboratory</a></li>
+               <li><a href="https://www2.hao.ucar.edu/">HAO | High Altitude Observatory</a></li>
+               <li><a href="https://www.mmm.ucar.edu/">MMM | Mesoscale &amp; Microscale Meteorology</a></li>
+               <li><a href="https://ral.ucar.edu/">RAL | Research Applications Laboratory</a></li>
+            </ul>
+         </details>
+         <details class="ucar">
+            <summary>UCAR</summary>
+            <ul>
+               <li><a href="https://www.ucar.edu/">UCAR Homepage</a></li>
+               <li><a href="https://www.ucar.edu/community-programs">Community Programs</a></li>
+               <li><a href="https://www.ucar.edu/what-we-offer/education-training">Education &amp; Training</a></li>
+               <li><a href="https://sundog.ucar.edu/">For Staff</a></li>
+               <li><a href="https://www.ucar.edu/what-we-do/advocacy/office-government-relations">Government Relations &amp; External Engagement</a></li>
+               <li><a href="https://www.ucar.edu/who-we-are/membership">Member Institutions</a></li>
+               <li><a href="https://www.ucar.edu/what-we-do/tech-transfer-engagement">Tech Transfer &amp; Engagement</a></li>
+               <li><a href="https://www.ucar.edu/what-we-do/university-collaboration">University Collaboration</a></li>
+            </ul>
+         </details>
+         <div>
+            <h4>Follow GDEX</h4>
+            <div class="social">
+               <a href="https://bsky.app/profile/ncar-gdex.bsky.social">Bluesky</a>
+               <a href="https://github.com/orgs/NCAR/teams/gdex/teams">GitHub</a>
+            </div>
+            <div class="seal">
+               <a href="https://www.coretrustseal.org/"><img src="{{ url_for('static', filename='images/gdex/coretrustseal.png') }}" alt="CoreTrustSeal"></a>
+               <span>Certified repository committed to FAIR and open science</span>
+            </div>
+         </div>
+      </div>
+   </div>
+   <div class="legal">
+      <div class="gdex-wrap">
+         <ul class="links">
+            <li>&copy; {{ gdex_year }} UCAR</li>
+            <li><a href="https://www.ucar.edu/privacy-notice">Privacy</a></li>
+            <li><a href="https://www.ucar.edu/cookie-other-tracking-technologies-notice">Cookies</a></li>
+            <li><a href="https://www.ucar.edu/accessibility">Web Accessibility</a></li>
+            <li><a href="https://www.ucar.edu/terms-of-use">Terms of Use</a></li>
+            <li><a href="https://www.ucar.edu/notification-copyright-infringement-digital-millenium-copyright-act">Copyright Issues</a></li>
+            <li><a href="https://nsf.gov">Sponsored by U.S. NSF</a></li>
+            <li><a href="https://www.ucar.edu/who-we-are/ethics">Report Ethics Concern</a></li>
+         </ul>
+         <div><b>Postal Address:</b> P.O. Box 3000, Boulder, CO 80307-3000 &bull; <b>Shipping Address:</b> 3090 Center Green Drive, Boulder, CO 80301</div>
+      </div>
+   </div>
+   <div class="nsf">
+      <div class="gdex-wrap">
+         <img src="{{ url_for('static', filename='images/gdex/nsf-logo.png') }}" alt="NSF Logo">
+         <p>This material is based upon work supported by the NSF National Center for Atmospheric Research, a major facility sponsored by the U.S. National Science Foundation and managed by the University Corporation for Atmospheric Research. Any opinions, findings and conclusions or recommendations expressed in this material do not necessarily reflect the views of the <a href="https://nsf.gov" target="_blank" rel="noopener">U.S. National Science Foundation.</a></p>
+      </div>
+   </div>
+</footer>

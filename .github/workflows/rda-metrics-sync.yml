@@ -5,8 +5,9 @@
 # that dispatch is missing (no token there) or failed. Either way, if PyPI has a version
 # newer than the "rda_python_metrics>=X" minimum in pyproject.toml, this opens a PR
 # "Use rda_python_metrics <version>" that raises the minimum and bumps the gdex-metrics
-# patch version, and runs the Python application CI on it (a PR opened with GITHUB_TOKEN
-# starts no pull_request run, and "build" is required on main).
+# patch version. The branch is pushed and the PR opened with the repository secret
+# GDEX_METRICS_PR_TOKEN (see build-push-image.yml), so the PR gets its normal CI; without
+# the secret it is opened as github-actions[bot] and its CI waits for approval on the PR.
 #
 # The web app builds its forms and guide pages from the installed view tools, so adopting a
 # new version needs no code change here unless the CI fails; then fix it on that PR. A person
@@ -42,14 +43,16 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      actions: write          # run python-app.yml on the PR branch
     env:
-      GH_TOKEN: ${{ github.token }}
+      # a person's token, so the PR gets its CI without approval; GITHUB_TOKEN otherwise
+      GH_TOKEN: ${{ secrets.GDEX_METRICS_PR_TOKEN || github.token }}
+      HAS_PR_TOKEN: ${{ secrets.GDEX_METRICS_PR_TOKEN != '' }}
       WANTED: ${{ github.event.client_payload.version || inputs.version }}
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         ref: main
+        token: ${{ secrets.GDEX_METRICS_PR_TOKEN || github.token }}   # git push below uses it
     - name: Set up Python 3.12
       uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
       with:
@@ -109,9 +112,6 @@ jobs:
 
         Opened by the rda-metrics sync workflow ($EVENT)."
         fi
-        # the required "build" check: a GITHUB_TOKEN PR starts no pull_request run
-        if [ -z "$(gh run list --workflow python-app.yml --branch "$BRANCH" --limit 1 --json databaseId --jq '.[].databaseId')" ]; then
-          gh workflow run python-app.yml --ref "$BRANCH"
-        else
-          echo "CI has run on $BRANCH already"
+        if [ "$HAS_PR_TOKEN" != "true" ]; then
+          echo "::warning::GDEX_METRICS_PR_TOKEN is not set: the PR is from github-actions[bot], so its CI waits for \"Approve and run workflows\" on the PR"
         fi

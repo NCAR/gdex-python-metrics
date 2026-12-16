@@ -14,13 +14,16 @@
 # PR to main, merge, create release v<version> on main. Once the image is pushed, the
 # deploy-pr job opens a PR ("Deploy gdex-metrics <version>") that sets the image tag in
 # helm/gdex-metrics/values.yaml and appVersion in Chart.yaml; merging it deploys (Argo CD).
-# A PR opened with GITHUB_TOKEN starts no pull_request workflows, so the job then runs the
-# Python application workflow on the PR branch by workflow_dispatch (the one event
-# GITHUB_TOKEN may trigger); its "build" check is required on main.
+# The deploy PR is pushed and opened with the repository secret GDEX_METRICS_PR_TOKEN
+# (see below), so it gets the normal pull_request CI ("build" is a required check on main).
 #
 # Repository secrets needed (CIRRUS registry robot account for the gdex project):
 #   hub_user, hub_password
 # Until both are set, the run succeeds without building and shows a notice.
+# And GDEX_METRICS_PR_TOKEN: a fine-grained token with Contents and Pull requests read and
+# write on NCAR/gdex-python-metrics, used to push the deploy branch and open its PR. A PR
+# opened as github-actions[bot] (GITHUB_TOKEN, the fallback without the secret) has its CI
+# run held for approval ("Approve and run workflows" on the PR) and stays blocked until then.
 
 name: Build and push image
 
@@ -163,16 +166,18 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
-      actions: write          # run python-app.yml on the PR branch
     env:
       VERSION: ${{ needs.build.outputs.version }}
-      GH_TOKEN: ${{ github.token }}
+      # a person's token, so the PR gets its CI without approval; GITHUB_TOKEN otherwise
+      GH_TOKEN: ${{ secrets.GDEX_METRICS_PR_TOKEN || github.token }}
+      HAS_PR_TOKEN: ${{ secrets.GDEX_METRICS_PR_TOKEN != '' }}
 
     steps:
     - name: Check out main
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         ref: main
+        token: ${{ secrets.GDEX_METRICS_PR_TOKEN || github.token }}   # git push below uses it
 
     - name: Set the image tag and appVersion
       run: |
@@ -197,5 +202,6 @@ jobs:
           "Sets helm/gdex-metrics to $IMAGE:$VERSION (built by release $GITHUB_REF_NAME) and Chart appVersion to $VERSION. Merging deploys it through Argo CD.
 
         Opened by the Build and push image workflow."
-        # the required "build" check: GITHUB_TOKEN's PR above starts no pull_request run
-        gh workflow run python-app.yml --ref "$BRANCH"
+        if [ "$HAS_PR_TOKEN" != "true" ]; then
+          echo "::warning::GDEX_METRICS_PR_TOKEN is not set: the PR is from github-actions[bot], so its CI waits for \"Approve and run workflows\" on the PR"
+        fi

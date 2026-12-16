@@ -8,8 +8,7 @@ on:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
-  # Run by the Build and push image workflow on its "Deploy gdex-metrics <version>" PR branch:
-  # a PR opened with GITHUB_TOKEN starts no pull_request run, and "build" is a required check
+  # by hand, on any branch (a workflow_dispatch run does not count as a PR's "build" check)
   workflow_dispatch:
 
 permissions:

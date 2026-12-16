@@ -1,0 +1,117 @@
+# Keep gdex-metrics on the latest rda_python_metrics (the view tools behind every report).
+#
+# When NCAR/rda-python-metrics publishes a release to PyPI, its publish.yml sends
+# repository_dispatch "rda-metrics-release" here; a daily run checks PyPI as well, in case
+# that dispatch is missing (no token there) or failed. Either way, if PyPI has a version
+# newer than the "rda_python_metrics>=X" minimum in pyproject.toml, this opens a PR
+# "Use rda_python_metrics <version>" that raises the minimum and bumps the gdex-metrics
+# patch version, and runs the Python application CI on it (a PR opened with GITHUB_TOKEN
+# starts no pull_request run, and "build" is required on main).
+#
+# The web app builds its forms and guide pages from the installed view tools, so adopting a
+# new version needs no code change here unless the CI fails; then fix it on that PR. A person
+# still merges the PR, creates the release (v<version>), and merges its deploy PR.
+#
+# Changes are tested before they are released, too: rda-python-metrics runs this repo's
+# tests against every PR to its main (its gdex-metrics.yml).
+
+name: rda-metrics sync
+
+on:
+  repository_dispatch:
+    types: [rda-metrics-release]
+  schedule:
+    - cron: '23 13 * * *'      # daily, 06:23 MST
+  workflow_dispatch:
+    inputs:
+      version:
+        description: rda_python_metrics version (default the latest on PyPI)
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rda-metrics-sync
+  cancel-in-progress: false
+
+jobs:
+  adopt:
+    if: github.repository == 'NCAR/gdex-python-metrics'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write          # run python-app.yml on the PR branch
+    env:
+      GH_TOKEN: ${{ github.token }}
+      WANTED: ${{ github.event.client_payload.version || inputs.version }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        ref: main
+    - name: Set up Python 3.12
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+      with:
+        python-version: "3.12"
+    - name: Wait until the version is on PyPI
+      if: env.WANTED != ''
+      run: |
+        if ! printf '%s' "$WANTED" | grep -Eq '^[0-9]+(\.[0-9]+)*$'; then
+          echo "::error::not a version: $WANTED"; exit 1
+        fi
+        # the dispatch is sent right after the upload; the PyPI index may lag a little
+        for i in $(seq 1 30); do
+          if curl -fsS -o /dev/null "https://pypi.org/pypi/rda_python_metrics/$WANTED/json"; then exit 0; fi
+          sleep 20
+        done
+        echo "::error::rda_python_metrics $WANTED is not on PyPI after 10 minutes"; exit 1
+    - name: Raise the rda_python_metrics minimum and bump the version
+      id: bump
+      run: |
+        pip install -q packaging
+        OUT=$(python .github/scripts/adopt_rda_metrics.py $WANTED)
+        if [ -z "$OUT" ]; then
+          echo "::notice::pyproject.toml already requires rda_python_metrics ${WANTED:-latest}; nothing to do"
+          exit 0
+        fi
+        read RDA GDEX <<< "$OUT"
+        echo "rda=$RDA" >> "$GITHUB_OUTPUT"
+        echo "gdex=$GDEX" >> "$GITHUB_OUTPUT"
+        git diff
+    - name: Open the PR, or finish one an earlier run left half done
+      if: steps.bump.outputs.rda != ''
+      env:
+        RDA: ${{ steps.bump.outputs.rda }}
+        GDEX: ${{ steps.bump.outputs.gdex }}
+        EVENT: ${{ github.event_name }}
+      run: |
+        BRANCH="rda-metrics-$RDA"
+        if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null; then
+          echo "branch $BRANCH exists already (pushed by an earlier run)"
+        else
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git commit -am "Use rda_python_metrics $RDA; bump version to $GDEX"
+          git push origin "$BRANCH"
+        fi
+        STATE=$(gh pr list --head "$BRANCH" --state all --json state --jq '.[0].state // ""')
+        if [ "$STATE" = "MERGED" ] || [ "$STATE" = "CLOSED" ]; then
+          echo "::notice::the PR for $BRANCH is $STATE; nothing to do (delete the branch to open a new one)"
+          exit 0
+        fi
+        if [ -z "$STATE" ]; then
+          gh pr create --base main --head "$BRANCH" --title "Use rda_python_metrics $RDA" --body \
+            "rda_python_metrics $RDA is on PyPI ([release notes](https://github.com/NCAR/rda-python-metrics/releases/tag/v$RDA)). This raises the minimum in pyproject.toml to $RDA and bumps gdex-metrics to $GDEX.
+
+        The report forms and guide pages come from the installed view tools, so nothing else should need to change; the CI below runs the tests against $RDA. After merging, create release v$GDEX on main to build the image, then merge its deploy PR.
+
+        Opened by the rda-metrics sync workflow ($EVENT)."
+        fi
+        # the required "build" check: a GITHUB_TOKEN PR starts no pull_request run
+        if [ -z "$(gh run list --workflow python-app.yml --branch "$BRANCH" --limit 1 --json databaseId --jq '.[].databaseId')" ]; then
+          gh workflow run python-app.yml --ref "$BRANCH"
+        else
+          echo "CI has run on $BRANCH already"
+        fi

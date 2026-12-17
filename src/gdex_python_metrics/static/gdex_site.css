@@ -6,32 +6,51 @@
    --gdex-light-blue: #42C0FF;
    --gdex-link: #1A658F;
 }
-.gdex-wrap { max-width: 1320px; margin: 0 auto; padding-left: 24px; padding-right: 24px; box-sizing: border-box; width: 100%; }
+.gdex-wrap { max-width: 1412px; margin: 0 auto; padding-left: 12px; padding-right: 12px; box-sizing: border-box; width: 100%; }
 /* footer stays at the bottom of short pages */
 body { min-height: 100vh; display: flex; flex-direction: column; }
 body > main { flex: 1 0 auto; }
 
-/* Header */
-.gdex-header { background: #fff; box-shadow: 0 .125rem .25rem rgba(0,0,0,.175); font-family: Poppins, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; position: relative; z-index: 10; }
+/* Dark title bar under the header (Staff Dashboard, Configuration Editor) */
+.pagebar { background: var(--gdex-space); color: #fff; }
+.pagebar .gdex-wrap { padding-top: 12px; padding-bottom: 12px; display: flex; align-items: baseline; gap: 24px; flex-wrap: wrap; }
+.pagebar h1 { font-size: 20px; margin: 0; font-weight: 600; }
+.pagebar .user { margin-left: auto; font-size: 14px; }
+.pagebar a { color: #cfe0ff; }
+
+/* Header: sizes and colors measured from gdex.ucar.edu (Bootstrap container-lg, 12px gutters) */
+.gdex-header { background: #fff; box-shadow: 0 2px 4px rgba(0,0,0,.176); font-family: Poppins, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--gdex-space); position: relative; z-index: 10; }
 .gdex-header a { text-decoration: none; }
-.gdex-header .top { display: flex; align-items: center; gap: 16px; padding-top: 8px; padding-bottom: 8px; flex-wrap: wrap; }
-.gdex-header .logo img { height: 44px; width: auto; display: block; }
-.gdex-header .site-name { font-size: 16px; font-weight: 600; line-height: 1.2; }
-.gdex-header .site-name a { color: var(--gdex-space); }
-.gdex-header .utility { margin-left: auto; display: flex; align-items: center; font-size: 14px; font-weight: 600; }
-.gdex-header .utility > * { padding: 0 12px; }
-.gdex-header .utility > * + * { border-left: 1px solid #c5d0e0; }
-.gdex-header .utility a { color: var(--gdex-link); }
-.gdex-header .menu { border-top: 1px solid #dce8f8; }
-.gdex-header .menu .gdex-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.gdex-header .menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; }
-.gdex-header .menu li a { display: block; padding: 14px 18px; color: var(--gdex-space); font-size: 15px; }
-.gdex-header .menu li:first-child a { padding-left: 0; }
-.gdex-header .menu li a:hover { color: var(--gdex-blue); box-shadow: inset 0 -3px 0 var(--gdex-blue); }
-.gdex-header .menu form { margin: 0 0 0 auto; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; padding: 8px 0; }
+.gdex-header .top { display: flex; align-items: center; padding-top: 18px; padding-bottom: 18px; flex-wrap: wrap; }
+.gdex-header .logo img { height: 75px; width: auto; display: block; }
+.gdex-header .site-name { font-size: 16px; font-weight: 600; line-height: 1.2; margin: 0 18px; padding-right: 30px; max-width: 182px; box-sizing: border-box; }
+.gdex-header .site-name a { color: var(--gdex-blue); }
+.gdex-header .utility { margin-left: auto; display: flex; align-items: center; font-size: 14px; font-weight: 600; line-height: 1.35; }
+.gdex-header .utility > * { padding: 0 18px; }
+.gdex-header .utility > *:last-child { padding-right: 0; }
+.gdex-header .utility > * + * { border-left: 1px solid #dee2e6; }
+.gdex-header .utility a { color: var(--gdex-blue); }
+.gdex-header .utility a:hover { color: var(--gdex-dark-blue); text-decoration: underline; }
+/* signed in, gdex.ucar.edu shows Sign Out as plain text in its link color, the size of Contact Us */
+.gdex-header .utility a.btn-signout { color: var(--gdex-link); }
+.gdex-header .menu { border-top: 1px solid #dee2e6; }
+.gdex-header .menu .gdex-wrap { display: flex; align-items: center; flex-wrap: wrap; min-height: 51px; }
+.gdex-header .menu ul { list-style: none; margin: 0; padding: 0; }
+.gdex-header .menu ul.nav { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
+.gdex-header .menu ul.nav > li { position: relative; display: flex; align-items: center; padding: 6px 0; }
+.gdex-header .menu ul.nav > li > a { color: var(--gdex-space); font-size: 16px; line-height: 24px; }
+.gdex-header .menu ul.nav > li > a:hover { color: var(--gdex-blue); }
+.gdex-header .menu .chev { width: 13px; height: 13px; margin: 0 6px; fill: var(--gdex-space); }
+.gdex-header .menu ul.sub { display: none; position: absolute; top: 100%; left: 0; min-width: 260px; background: #fff; border: 1px solid rgba(0,0,0,.15); border-radius: 6px; padding: 8px 0; box-shadow: 0 8px 16px rgba(0,0,0,.15); z-index: 20; }
+.gdex-header .menu li.has-sub:hover > ul.sub, .gdex-header .menu li.has-sub:focus-within > ul.sub { display: block; }
+.gdex-header .menu ul.sub a { display: block; padding: 4px 16px; color: var(--gdex-space); font-size: 15px; line-height: 1.5; white-space: nowrap; }
+.gdex-header .menu ul.sub li.sub2 a { padding-left: 32px; }
+.gdex-header .menu ul.sub a:hover { background: #e9ecef; color: var(--gdex-space); }
+.gdex-header .menu form { margin: 0 0 0 auto; display: flex; flex-wrap: nowrap; align-items: stretch; padding: 6px 0; }
 .gdex-header .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.gdex-header .menu input { border: 1px solid #c5d0e0; border-radius: 4px; padding: 6px 10px; font-size: 14px; min-width: 180px; }
-.gdex-header .menu button { background: var(--gdex-blue); color: #fff; border: 0; border-radius: 4px; padding: 6px 14px; font-size: 14px; font-weight: 600; cursor: pointer; font-family: inherit; }
+.gdex-header .menu input { border: 1px solid #97999b; border-radius: 0; padding: 6px 12px; font-size: 16px; line-height: 24px; width: 176px; box-sizing: border-box; font-family: inherit; color: var(--gdex-space); }
+.gdex-header .menu button { background: var(--gdex-blue); color: #fff; border: 0; border-radius: 0; padding: 0 8px; font-size: 16px; font-weight: 400; cursor: pointer; font-family: inherit; }
+.gdex-header .menu button:hover { background: var(--gdex-dark-blue); }
 
 /* Footer */
 .gdex-footer { font-family: Poppins, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 14px; margin-top: 24px; }
@@ -63,7 +82,8 @@ body > main { flex: 1 0 auto; }
 .gdex-footer .nsf a { color: #c0f0f5; text-decoration: underline; }
 
 @media (max-width: 760px) {
-   .gdex-header .utility { margin-left: 0; width: 100%; }
+   .gdex-header .utility { margin-left: 0; width: 100%; padding-top: 8px; }
+   .gdex-header .site-name { max-width: none; }
    .gdex-header .menu form { margin-left: 0; }
    .gdex-footer .org .gdex-wrap { grid-template-columns: 1fr; }
 }

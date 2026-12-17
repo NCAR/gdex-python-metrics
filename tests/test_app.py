@@ -47,7 +47,10 @@ def test_pages_need_the_gdexms_user(client):
 def test_gdex_site_header_and_footer(client):
    page = client.get('/metrics/', headers=USER).get_data(as_text=True)
    assert 'class="gdex-header"' in page and 'class="gdex-footer"' in page
-   assert '/metrics/static/images/gdex/logo-ncar.png' in page and 'href="/logout"' in page
+   assert '/metrics/static/images/gdex/logo-ncar.png' in page
+   # same header as gdexms: Sign Out button, gdex.ucar.edu menu with four dropdowns
+   assert '<a class="btn-signout" href="/logout">Sign Out</a>' in page
+   assert page.count('class="has-sub"') == 4 and 'https://gdex.ucar.edu/datasets/collections/' in page
    for name in ('gdex_site.css', 'images/gdex/logo-ncar.png', 'images/gdex/nsf-logo.png',
                 'images/gdex/coretrustseal.png'):
       assert client.get('/metrics/static/' + name).status_code == 200

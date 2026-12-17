@@ -1,5 +1,35 @@
-{# GDEX site header, copied from gdexms (templates/_gdex_header.html) to match https://gdex.ucar.edu; Sign Out is the gdexms /logout on the same host #}
+{# GDEX site header, copied from gdexms (templates/_gdex_header.html) to match https://gdex.ucar.edu (layout, sizes and menu as of 2026-12); Sign Out is the gdexms /logout on the same host #}
 {% set gdex = 'https://gdex.ucar.edu' %}
+{% set gdex_menu = [
+   ('Find Data', '/gsearch/dataset-search/', [
+      ('Search GDEX', '/gsearch/dataset-search/', 0),
+      ('Curated Dataset Collections', '/datasets/collections/', 0)]),
+   ('About', '/about-gdex/', [
+      ('Empowering Scalable, Collaborative Science', '/about-gdex/empowering-scalable-collaborative-science/', 0),
+      ('History of GDEX', '/about-gdex/a-20-year-legacy-of-open-climate-data-access/', 0),
+      ('Integration with OSDF Infrastructure', '/about-gdex/ndcc-osdf/', 0),
+      ('Most Popular Datasets and Usage Statistics', '/about-gdex/metrics/', 0),
+      ('Data Policies', '/about-gdex/data-policies/', 0)]),
+   ('Resources', '/resources/', [
+      ('Getting started', '/resources/getting-started/', 0),
+      ('THREDDS Data Server', '/resources/thredds/', 0),
+      ('Example Access and Analysis Notebooks', '/resources/gdex-notebook-examples/', 0),
+      ('Web Services', '/resources/web-services/', 0),
+      ('Data Citation', '/resources/citations/', 0),
+      ('Submit New Dataset', '/resources/submit-new-dataset/', 0),
+      ('Documentation', '/resources/docs/', 0),
+      ('Dataset Maintenance', '/resources/docs/dsmaint/', 1),
+      ('Guide to using the Metadata Manager', '/resources/docs/mm-guide/', 1),
+      ('Search and Browse Tools', '/resources/docs/search-browse/', 1),
+      ('Man(ual) pages for GDEX utilities', '/resources/docs/man-pages/', 1),
+      ('Specialized and Additional Services', '/resources/ancillary-services/', 0)]),
+   ('Support', '/support/', [
+      ('Frequently Asked Questions (FAQs)', '/support/faqs/', 0),
+      ('Ways to Download Data', '/support/faqs/faqs/', 1),
+      ('GDEX Data Help Desk', '/support/help-desk/', 0),
+      ('HPC User Support', '/support/ncar-hpc-user-support/', 0)]),
+   ('News', '/news/', []),
+] %}
 <header class="gdex-header">
    <div class="top gdex-wrap">
       <a class="logo" href="{{ gdex }}/"><img src="{{ url_for('static', filename='images/gdex/logo-ncar.png') }}" alt="NSF NCAR"></a>
@@ -7,17 +37,22 @@
       <div class="utility">
          <a href="mailto:datahelp@ucar.edu">Contact Us</a>
          <a href="{{ gdex }}/dashboard/">User Dashboard</a>
-         {% if user %}<a href="/logout">Sign Out</a>{% endif %}
+         {% if user %}<a class="btn-signout" href="/logout">Sign Out</a>{% endif %}
       </div>
    </div>
    <nav class="menu" aria-label="GDEX">
       <div class="gdex-wrap">
-         <ul>
-            <li><a href="{{ gdex }}/gsearch/dataset-search/">Find Data</a></li>
-            <li><a href="{{ gdex }}/about-gdex/">About</a></li>
-            <li><a href="{{ gdex }}/resources/">Resources</a></li>
-            <li><a href="{{ gdex }}/support/">Support</a></li>
-            <li><a href="{{ gdex }}/news/">News</a></li>
+         <ul class="nav">
+            {% for label, path, items in gdex_menu %}
+            <li{% if items %} class="has-sub"{% endif %}>
+               <a href="{{ gdex }}{{ path }}">{{ label }}</a>
+               {% if items %}<svg class="chev" viewBox="0 0 512 512" aria-hidden="true"><path d="M233 401c13 13 33 13 45 0L470 209c13-13 13-33 0-45s-33-13-45 0L256 333 87 164c-13-13-33-13-45 0s-13 33 0 45L233 401z"/></svg>
+               <ul class="sub">
+                  {% for text, sub, level in items %}<li{% if level %} class="sub2"{% endif %}><a href="{{ gdex }}{{ sub }}">{{ text }}</a></li>
+                  {% endfor %}
+               </ul>{% endif %}
+            </li>
+            {% endfor %}
          </ul>
          <form action="{{ gdex }}/gsearch/dataset-search/" role="search">
             <label class="sr-only" for="gdexSiteSearch">Search</label>

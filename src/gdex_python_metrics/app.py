@@ -12,6 +12,11 @@ Settings (environment):
    METRICS_DEV_USER      local development only: act as this login when the request has
                          no X-Gdexms-User header (never set it on CIRRUS)
    METRICS_MAX_HTML_ROWS rows shown on the page (default 5000); the CSV has them all
+   METRICS_REPORT_MEMORY_MB  memory (MB) one report may use (default 768; 0 = no limit)
+   METRICS_REPORT_TIMEOUT    seconds one report may take (default 240, under gunicorn's
+                         300; 0 = no limit). With either set, each report runs in a child
+                         process, and going over a limit shows a "too large" message
+                         instead of killing the worker.
 """
 
 import csv
@@ -32,7 +37,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import __version__
 from .guide import load_guide
-from .reports import FormError, ViewError, get_reports, run_report
+from .reports import FormError, ViewError, get_reports, limited_runner, run_report
 
 PREFIX = '/metrics'
 USER_HEADER = 'X-Gdexms-User'
@@ -84,10 +89,12 @@ def create_app(test_config=None):
          (RUN_REPORT replaces the database run).
    """
    app = Flask(__name__, static_url_path=PREFIX + '/static')
+   memory_mb = int(os.environ.get('METRICS_REPORT_MEMORY_MB', '768'))
+   timeout = int(os.environ.get('METRICS_REPORT_TIMEOUT', '240'))
    app.config.from_mapping(
       DEV_USER=os.environ.get('METRICS_DEV_USER'),
       MAX_HTML_ROWS=int(os.environ.get('METRICS_MAX_HTML_ROWS', '5000')),
-      RUN_REPORT=run_report,
+      RUN_REPORT=limited_runner(memory_mb, timeout) if memory_mb > 0 or timeout > 0 else run_report,
    )
    if test_config:
       app.config.update(test_config)

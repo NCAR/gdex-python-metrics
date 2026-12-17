@@ -35,6 +35,10 @@ descending, original order), type in **Filter rows** to keep only matching rows,
 heading row, row numbers and totals stay in view while you scroll. The page shows up to
 5000 rows (`METRICS_MAX_HTML_ROWS`); sorting and filtering there use those rows.
 
+Each report runs in a child process with at most `METRICS_REPORT_MEMORY_MB` (default 768)
+of memory and `METRICS_REPORT_TIMEOUT` (default 240) seconds; a report that goes over
+either gets a "too large" message (narrow the dates or datasets) instead of a Bad Gateway.
+
 - **Download Excel (.xlsx)**: all rows, numbers kept as numbers with the report's decimal
   places, heading row frozen, AutoFilter on (sort and filter in Excel), plus a `command`
   sheet with the command line.

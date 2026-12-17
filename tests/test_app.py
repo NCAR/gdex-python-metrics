@@ -151,3 +151,68 @@ def test_guide_pages(client):
    assert 'href="/metrics/aws/guide"' in client.get('/metrics/aws', headers=USER).get_data(as_text=True)
    assert client.get('/metrics/nosuch/guide', headers=USER).status_code == 404
    assert client.get('/metrics/aws/guide').status_code == 401
+
+
+# --- reports run in a capped child process (reports.limited_runner) ---
+
+import os
+import signal
+import time
+
+from gdex_python_metrics.reports import ReportTooLarge, ViewError, address_space, limited_runner
+
+
+def test_limited_runner_returns_the_result():
+   from decimal import Decimal
+   run = limited_runner(0, 30, run=lambda r, a: {'rows': [[1, Decimal('2.5')]], 'argv': a})
+   assert run(None, ['-C', 'T']) == {'rows': [[1, Decimal('2.5')]], 'argv': ['-C', 'T']}
+
+
+def test_limited_runner_passes_view_errors_and_failures():
+   def fail(r, a):
+      raise ViewError('No Usage Found For Given Conditions')
+   with pytest.raises(ViewError, match='No Usage Found') as err:
+      limited_runner(0, 30, run=fail)(None, [])
+   assert not isinstance(err.value, ReportTooLarge)
+   with pytest.raises(RuntimeError, match='ZeroDivisionError'):
+      limited_runner(0, 30, run=lambda r, a: 1/0)(None, [])
+
+
+def test_limited_runner_too_large():
+   def nomem(r, a):
+      raise MemoryError()
+   with pytest.raises(ReportTooLarge, match='memory'):
+      limited_runner(64, 30, run=nomem)(None, [])
+   def killed(r, a):   # as the kernel's OOM killer would
+      os.kill(os.getpid(), signal.SIGKILL)
+   with pytest.raises(ReportTooLarge, match='memory'):
+      limited_runner(64, 30, run=killed)(None, [])
+   start = time.monotonic()
+   with pytest.raises(ReportTooLarge, match=r'time \(1 seconds\)'):
+      limited_runner(0, 1, run=lambda r, a: time.sleep(30))(None, [])
+   assert time.monotonic() - start < 10
+
+
+@pytest.mark.skipif(address_space() is None, reason='RLIMIT_AS is set from /proc (Linux)')
+def test_limited_runner_memory_limit():
+   big = lambda r, a: bytearray(512 * 2**20)
+   with pytest.raises(ReportTooLarge, match='memory'):
+      limited_runner(64, 30, run=big)(None, [])
+
+
+def test_report_too_large_shows_message():
+   def too_large(r, a):
+      raise ReportTooLarge('The report needs more memory than one report may use.')
+   app = create_app({'TESTING': True, 'DEV_USER': 'tester', 'RUN_REPORT': too_large})
+   page = app.test_client().get('/metrics/all?C=TC&v_y=2025&run=1').get_data(as_text=True)
+   assert 'needs more memory than one report may use' in page
+
+
+def test_columns_ordered_by_type_then_letter():
+   from gdex_python_metrics.reports import get_reports
+   for rpt in get_reports().values():
+      kinds = [c[2] for c in rpt.columns]
+      assert kinds == sorted(kinds, key=['group', 'summary', 'index'].index), rpt.name
+      for kind in set(kinds):
+         letters = [c[0] for c in rpt.columns if c[2] == kind]
+         assert letters == sorted(letters), rpt.name

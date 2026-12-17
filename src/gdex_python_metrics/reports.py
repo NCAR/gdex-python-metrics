@@ -10,12 +10,21 @@ cannot classify are left out of the forms.
 """
 
 import importlib
+import logging
 import os
+import pickle
 import re
+import resource
+import select
+import signal
 import sys
+import time
+import traceback
 from functools import lru_cache
 
 from rda_python_metrics.pg_view import ViewError
+
+log = logging.getLogger('gdex_metrics')
 
 # (name, module, title); the class is the one in the module whose name matches it
 REPORTS = [
@@ -106,6 +115,10 @@ def read_usage(module):
    return cols, opts
 
 
+# the order the column types are listed in
+KIND_ORDER = {'group': 0, 'summary': 1, 'index': 2}
+
+
 class Option:
    """One condition or output option of a report form."""
 
@@ -157,6 +170,8 @@ class Report:
          if not fld: continue
          kind = 'index' if sn == 'X' else ('summary' if fld[6] in 'SD' else 'group')
          self.columns.append((sn, fld[0], kind, colhelp.get(sn, '')))
+      # by type first (group, summary, index), then by letter
+      self.columns.sort(key=lambda c: (KIND_ORDER[c[2]], c[0]))
       self.flags = []       # Option list, kind 'flag'
       self.conditions = []  # Option list, condition options
       self.unit = None      # Option for -U
@@ -302,4 +317,111 @@ def run_report(report, argv):
          pass
 
 
-__all__ = ['REPORTS', 'FormError', 'ViewError', 'Report', 'get_reports', 'run_report']
+TOO_LARGE = ("The report needs more {} than one report may use. Narrow the dates or the "
+             "datasets, or leave out a column such as #UNIQUSER that counts distinct values.")
+
+
+class ReportTooLarge(ViewError):
+   """The report went over its memory or time limit (see limited_runner())."""
+
+
+def address_space():
+   """This process's virtual memory size in bytes, or None where /proc is missing."""
+   try:
+      with open('/proc/self/statm') as f:
+         return int(f.read().split()[0]) * os.sysconf('SC_PAGE_SIZE')
+   except (OSError, ValueError, IndexError):
+      return None
+
+
+def limited_runner(memory_mb=0, timeout=0, run=None):
+   """A RUN_REPORT that runs each report in a forked child process, so one large report
+   cannot take the worker down with it (the pod has a memory limit, and the kernel would
+   kill the gunicorn worker, which the browser sees as a Bad Gateway).
+
+   Args:
+      memory_mb (int): the most memory (MB) a report may add to the worker's size
+         (RLIMIT_AS; Linux only); 0 for no limit.
+      timeout (int): the most seconds a report may take; 0 for no limit.
+      run: the function that runs the report in the child (default run_report()).
+
+   The child sends the result back pickled through a pipe. Going over a limit raises
+   ReportTooLarge; any other ViewError of the report is raised as it is.
+   """
+   run = run or run_report
+
+   def child(report, argv, wfd):
+      try:
+         if memory_mb > 0:
+            base = address_space()
+            if base:
+               limit = base + memory_mb * 2**20
+               resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+         try:
+            out = ('ok', run(report, argv))
+         except MemoryError:
+            out = ('memory', None)
+         except ViewError as err:
+            out = ('view', str(err))
+         except Exception:
+            out = ('error', traceback.format_exc())
+         try:
+            data = pickle.dumps(out, pickle.HIGHEST_PROTOCOL)
+         except MemoryError:
+            data = pickle.dumps(('memory', None))
+         with os.fdopen(wfd, 'wb') as f:
+            f.write(data)
+      finally:
+         os._exit(0)
+
+   def limited_run(report, argv):
+      rfd, wfd = os.pipe()
+      pid = os.fork()
+      if pid == 0:
+         os.close(rfd)
+         child(report, argv, wfd)
+      os.close(wfd)
+      chunks = []
+      deadline = time.monotonic() + timeout if timeout > 0 else None
+      timedout = False
+      try:
+         while True:
+            wait = None if deadline is None else deadline - time.monotonic()
+            if wait is not None and wait <= 0:
+               timedout = True
+               break
+            ready, _, _ = select.select([rfd], [], [], wait)
+            if not ready:
+               continue
+            chunk = os.read(rfd, 1 << 20)
+            if not chunk:
+               break
+            chunks.append(chunk)
+      finally:
+         os.close(rfd)
+         if timedout:
+            try:
+               os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+               pass
+         _, status = os.waitpid(pid, 0)
+      if timedout:
+         raise ReportTooLarge(TOO_LARGE.format("time ({} seconds)".format(timeout)))
+      try:
+         kind, value = pickle.loads(b''.join(chunks))
+      except Exception:   # the child died before it could answer: killed for its memory
+         log.warning('report child %s ended with status %s and no result', pid, status)
+         raise ReportTooLarge(TOO_LARGE.format("memory"))
+      if kind == 'ok':
+         return value
+      if kind == 'memory':
+         raise ReportTooLarge(TOO_LARGE.format("memory ({} MB)".format(memory_mb)))
+      if kind == 'view':
+         raise ViewError(value)
+      raise RuntimeError("report failed in its child process:\n" + value)
+
+   return limited_run
+
+
+__all__ = ['REPORTS', 'FormError', 'ViewError', 'ReportTooLarge', 'Report', 'get_reports',
+           'run_report', 'limited_runner']

@@ -22,12 +22,14 @@ webapp:
       memory: 256M
       cpu: 0.25
     limits:
-      memory: 1G                          # a large report is held in memory to sort and total
+      memory: 2G                          # 2 workers; each report is capped (METRICS_REPORT_MEMORY_MB)
       cpu: 1
   # Plain (non-secret) env vars. The database defaults come from rda_python_common: the
   # view tools read from the view-only server pgdb02.k8s.ucar.edu, login dssdb.
   env:
     METRICS_MAX_HTML_ROWS: "5000"         # rows shown on the page; the CSV download has all
+    METRICS_REPORT_MEMORY_MB: "768"       # most memory one report may use (2 workers x 768 < 2G)
+    METRICS_REPORT_TIMEOUT: "240"         # most seconds one report may take (gunicorn timeout is 300)
   # After changing a value in OpenBao, bump this to re-read the secrets and restart the pods.
   secretsVersion: 1
   secretStore: rda-ro                     # CIRRUS SecretStore for everything under kv/gdex

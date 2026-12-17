@@ -31,7 +31,8 @@ Each form has the tool's command-line options:
 
 The result page shows the matching command line, so a report can be rerun in a terminal.
 The result works like a small spreadsheet: click a column heading to sort (ascending,
-descending, original order), type in **Filter rows** to keep only matching rows, and the
+descending, original order), Shift+click more headings to sort by them next (the arrows
+are numbered 1, 2, ...), type in **Filter rows** to keep only matching rows, and the
 heading row, row numbers and totals stay in view while you scroll. The page shows up to
 5000 rows (`METRICS_MAX_HTML_ROWS`); sorting and filtering there use those rows.
 

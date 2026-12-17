@@ -224,3 +224,12 @@ def test_run_progress_and_scroll(client):
    assert 'id="runStatus"' in page and 'role="status"' in page and 'hidden' in page
    js = client.get('/metrics/static/metrics.js', headers=USER).get_data(as_text=True)
    assert 'metricsScroll:' in js and 'pageshow' in js
+
+
+def test_multi_column_sort_assets(client):
+   page = client.get('/metrics/all?C=TC&v_y=2025&run=1', headers=USER).get_data(as_text=True)
+   assert 'Shift+click more headings' in page
+   js = client.get('/metrics/static/metrics.js', headers=USER).get_data(as_text=True)
+   assert 'ev.shiftKey' in js and "setAttribute('data-rank'" in js
+   css = client.get('/metrics/static/metrics.css', headers=USER).get_data(as_text=True)
+   assert 'button[data-rank]::after' in css and 'attr(data-rank)' in css

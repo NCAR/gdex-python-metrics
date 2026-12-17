@@ -1,6 +1,6 @@
-body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; margin: 0; color: #222; }
+body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; margin: 0; color: #1b365d; }
 /* page bar under the GDEX site header, as on the gdexms Staff Dashboard */
-.pagebar { background: #011837; color: #fff; }
+.pagebar { background: #00357A; color: #fff; }
 .pagebar .gdex-wrap { padding-top: 12px; padding-bottom: 12px; display: flex; align-items: baseline; gap: 24px; flex-wrap: wrap; }
 .pagebar h1 { font-size: 20px; margin: 0; font-weight: 600; }
 .pagebar h1 a { color: #fff; text-decoration: none; }
@@ -8,6 +8,7 @@ body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size:
 .pagebar a { color: #cfe0ff; }
 main.gdex-wrap { padding-top: 16px; padding-bottom: 16px; }
 .pagefoot { color: #5b6b80; font-size: 12px; margin: 16px 0 0; }
+h1, h2, h3, legend { color: #00357A; }
 h1 { font-size: 18px; }
 .tool { color: #777; font-size: 12px; font-family: ui-monospace, monospace; }
 fieldset { border: 1px solid #ccc; margin: 0 0 12px; }
@@ -16,13 +17,14 @@ label { margin-right: 14px; }
 table { border-collapse: collapse; }
 .letters td, .letters th, .conds td, .conds th { padding: 2px 8px; text-align: left; vertical-align: top; }
 .letters, .conds { font-size: 13px; }
+.letters th, .conds th { color: #00357A; }
 button.letter { width: 2em; font-family: ui-monospace, monospace; }
 .error { color: #b00020; font-weight: 600; white-space: pre-wrap; }
 .warn { color: #8a5a00; }
 .meta code { font-size: 12px; }
 table.data { margin-top: 6px; }
 table.data th, table.data td { border: 1px solid #ddd; padding: 3px 8px; }
-table.data th { background: #f2f4f7; }
+table.data th { background: #eef4fc; color: #00357A; }
 table.data .num { text-align: right; font-variant-numeric: tabular-nums; }
 table.data tfoot td { font-weight: 600; background: #f8f8f8; }
 /* result table as a spreadsheet: scrolls in its own box, heading row and row numbers stay put */
@@ -57,23 +59,23 @@ a.btn:hover { background: #0057C2; color: #fff; }
 h1 a.guide-btn { margin-left: 8px; }
 table.reports { border-collapse: collapse; margin: 8px 0; }
 table.reports th, table.reports td { padding: 5px 16px 5px 0; text-align: left; border-bottom: 1px solid #e3e8ef; }
-table.reports th { font-size: 13px; color: #5b6b80; font-weight: 600; }
+table.reports th { font-size: 13px; color: #00357A; font-weight: 600; }
 table.reports .guide-btn { font-size: 12px; padding: 1px 10px; }
 .guide-bar { display: flex; gap: 16px; align-items: center; margin-bottom: 8px; }
 .guide { max-width: 960px; line-height: 1.5; }
 .guide .lead { font-size: 16px; }
 .guide h2 { font-size: 17px; margin: 24px 0 8px; padding-bottom: 4px; border-bottom: 1px solid #d8dfe8; }
 .guide h3 { font-size: 15px; margin: 16px 0 6px; }
-.guide h4 { font-size: 14px; margin: 12px 0 4px; color: #5b6b80; }
+.guide h4 { font-size: 14px; margin: 12px 0 4px; color: #0057C2; }
 .guide pre { background: #f2f4f7; border: 1px solid #e3e8ef; border-radius: 4px; padding: 8px 12px; overflow-x: auto; font-size: 13px; }
-.guide pre.cmd { background: #011837; color: #e6edf6; border-color: #011837; }
+.guide pre.cmd { background: #00357A; color: #e6edf6; border-color: #00357A; }
 .guide code { font-family: ui-monospace, monospace; font-size: 13px; background: #f2f4f7; padding: 0 3px; border-radius: 3px; }
 .guide .toc ul { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .guide ol.rules li { margin: 4px 0; }
 .guide ol.rules pre { margin: 4px 0; }
 table.gtable { border-collapse: collapse; margin: 6px 0 12px; font-size: 13px; }
 table.gtable th, table.gtable td { border-bottom: 1px solid #e3e8ef; padding: 3px 10px; text-align: left; vertical-align: top; }
-table.gtable th { background: #f2f4f7; }
+table.gtable th { background: #eef4fc; color: #00357A; }
 table.gtable td:first-child { white-space: nowrap; }
 table.gtable td:nth-child(2) { white-space: nowrap; }
 .guide .star { color: #0057C2; font-weight: 600; }

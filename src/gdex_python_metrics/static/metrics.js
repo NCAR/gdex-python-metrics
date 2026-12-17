@@ -97,3 +97,41 @@ document.querySelectorAll('button.letter').forEach(function (btn) {
   });
   render();
 })();
+
+// Run report: show progress while the server runs the report (the page is replaced when
+// the result arrives), and come back to the same scroll position instead of the top.
+(function () {
+  var form = document.getElementById('reportForm');
+  if (!form) return;
+  var key = 'metricsScroll:' + location.pathname;
+  var saved = null;
+  try { saved = sessionStorage.getItem(key); sessionStorage.removeItem(key); } catch (e) {}
+  if (saved !== null && /[?&]run=1(&|$)/.test(location.search)) {
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    window.scrollTo(0, parseInt(saved, 10) || 0);
+  }
+  var btn = document.getElementById('runBtn');
+  var status = document.getElementById('runStatus');
+  var elapsed = document.getElementById('runElapsed');
+  var timer = null;
+  function reset() {
+    if (timer) { clearInterval(timer); timer = null; }
+    btn.disabled = false;
+    status.hidden = true;
+    document.body.classList.remove('running');
+  }
+  form.addEventListener('submit', function () {
+    try { sessionStorage.setItem(key, String(window.scrollY)); } catch (e) {}
+    var start = Date.now();
+    elapsed.textContent = '0';
+    status.hidden = false;
+    document.body.classList.add('running');
+    timer = setInterval(function () {
+      elapsed.textContent = Math.floor((Date.now() - start) / 1000);
+    }, 1000);
+    // disable after the submit has taken the button's run=1, so a second click does nothing
+    setTimeout(function () { btn.disabled = true; }, 0);
+  });
+  // Back/forward from the result: the page comes from the cache with the progress showing
+  window.addEventListener('pageshow', function (ev) { if (ev.persisted) reset(); });
+})();

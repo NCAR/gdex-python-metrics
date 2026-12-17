@@ -4,7 +4,7 @@
 <h1>{{ report.title }} <span class="tool">{{ report.module }}</span>
   <a class="btn guide-btn" href="{{ url_for('guide', name=report.name) }}" target="_blank" rel="noopener" title="Opens in a new tab, so the form stays as it is">Guide</a></h1>
 
-<form method="get" action="{{ url_for('report', name=report.name) }}">
+<form method="get" action="{{ url_for('report', name=report.name) }}" id="reportForm">
 <fieldset>
   <legend>Columns</legend>
   <label>Columns (-C) <input name="C" id="C" value="{{ form.get('C', '') }}" required size="30"
@@ -50,8 +50,12 @@
   </table>
   <p class="hint">Separate several values with spaces or commas.</p>
 </fieldset>
-<button type="submit" name="run" value="1">Run report</button>
+<button type="submit" name="run" value="1" id="runBtn">Run report</button>
 <a href="{{ url_for('report', name=report.name) }}">Clear</a>
+<span id="runStatus" class="run-status" role="status" aria-live="polite" hidden>
+  <span class="spinner" aria-hidden="true"></span> Running the report&hellip; <span id="runElapsed">0</span> s
+  <span class="hint">(a large report can take a few minutes)</span>
+</span>
 </form>
 
 {% if error %}

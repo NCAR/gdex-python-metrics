@@ -77,3 +77,14 @@ table.gtable td:nth-child(2) { white-space: nowrap; }
 .guide .star { color: #0057C2; font-weight: 600; }
 .guide dl.values { display: grid; grid-template-columns: max-content 1fr; gap: 1px 10px; margin: 4px 0 2px; }
 .guide dl.values dt, .guide dl.values dd { margin: 0; }
+
+/* Run report progress */
+.run-status { margin-left: 12px; color: #1a4f8b; font-weight: 600; }
+.run-status .hint { font-weight: normal; }
+.spinner { display: inline-block; width: 14px; height: 14px; vertical-align: -2px;
+  border: 2px solid #c5d6ea; border-top-color: #1a4f8b; border-radius: 50%;
+  animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+body.running .result, body.running .error { opacity: 0.4; }   /* about to be replaced */
+body.running #runBtn { cursor: progress; }

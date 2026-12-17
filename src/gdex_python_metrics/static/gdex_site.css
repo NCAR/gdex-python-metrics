@@ -25,12 +25,14 @@ body > main { flex: 1 0 auto; }
 .gdex-header .logo img { height: 75px; width: auto; display: block; }
 .gdex-header .site-name { font-size: 16px; font-weight: 600; line-height: 1.2; margin: 0 18px; padding-right: 30px; max-width: 182px; box-sizing: border-box; }
 .gdex-header .site-name a { color: var(--gdex-blue); }
-.gdex-header .utility { margin-left: auto; display: flex; align-items: center; gap: 36px; font-size: 14px; font-weight: 600; }
+.gdex-header .utility { margin-left: auto; display: flex; align-items: center; font-size: 14px; font-weight: 600; line-height: 1.35; }
+.gdex-header .utility > * { padding: 0 18px; }
+.gdex-header .utility > *:last-child { padding-right: 0; }
+.gdex-header .utility > * + * { border-left: 1px solid #dee2e6; }
 .gdex-header .utility a { color: var(--gdex-blue); }
 .gdex-header .utility a:hover { color: var(--gdex-dark-blue); text-decoration: underline; }
-/* signed in, gdex.ucar.edu shows its account button as an outline (white, blue border and text) */
-.gdex-header .utility a.btn-signout { color: var(--gdex-blue); background: #fff; border: 2px solid var(--gdex-blue); padding: 4px 12px; font-size: 14px; line-height: 1.35; text-transform: uppercase; letter-spacing: .5px; }
-.gdex-header .utility a.btn-signout:hover { color: #fff; background: var(--gdex-blue); text-decoration: none; }
+/* signed in, gdex.ucar.edu shows Sign Out as plain text in its link color, the size of Contact Us */
+.gdex-header .utility a.btn-signout { color: var(--gdex-link); }
 .gdex-header .menu { border-top: 1px solid #dee2e6; }
 .gdex-header .menu .gdex-wrap { display: flex; align-items: center; flex-wrap: wrap; min-height: 51px; }
 .gdex-header .menu ul { list-style: none; margin: 0; padding: 0; }

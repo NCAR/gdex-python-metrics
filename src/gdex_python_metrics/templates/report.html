@@ -78,7 +78,7 @@
   {% if shown < result.rows|length %}
   <p class="warn">Showing the first {{ shown }} rows; sorting and filtering here use those rows only. The Excel and CSV downloads have all {{ result.rows|length }}.</p>
   {% endif %}
-  <p class="hint">Click a column heading to sort (again for descending, a third time for the original order).{% if result.totals %} The totals row is for all rows and does not change with the filter.{% endif %}</p>
+  <p class="hint">Click a column heading to sort (again for descending, a third time for the original order); Shift+click more headings to sort by them next, numbered 1, 2, &hellip;{% if result.totals %} The totals row is for all rows and does not change with the filter.{% endif %}</p>
   <div class="sheet">
   <table class="data" id="sheet" data-name="{{ report.name }}usage">
     <thead><tr><th class="rn" scope="col">#</th>{% for t in result.titles %}<th scope="col" aria-sort="none" data-col="{{ loop.index0 }}"{% if result.right[loop.index0] %} class="num"{% endif %}><button type="button">{{ t }}</button></th>{% endfor %}</tr></thead>

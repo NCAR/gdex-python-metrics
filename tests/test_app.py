@@ -216,3 +216,11 @@ def test_columns_ordered_by_type_then_letter():
       for kind in set(kinds):
          letters = [c[0] for c in rpt.columns if c[2] == kind]
          assert letters == sorted(letters), rpt.name
+
+
+def test_run_progress_and_scroll(client):
+   page = client.get('/metrics/all', headers=USER).get_data(as_text=True)
+   assert 'id="reportForm"' in page and 'id="runBtn"' in page
+   assert 'id="runStatus"' in page and 'role="status"' in page and 'hidden' in page
+   js = client.get('/metrics/static/metrics.js', headers=USER).get_data(as_text=True)
+   assert 'metricsScroll:' in js and 'pageshow' in js

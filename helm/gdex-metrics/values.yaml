@@ -16,7 +16,7 @@ webapp:
     # by gdexms /auth/check, and the signed-in login arrives in X-Gdexms-User
     middleware: rda-gdexms-auth@kubernetescrd
   container:
-    image: hub.k8s.ucar.edu/gdex/gdex-metrics:1.0.4     # version of an image built by a GitHub release v<version>
+    image: hub.k8s.ucar.edu/gdex/gdex-metrics:1.0.5     # version of an image built by a GitHub release v<version>
     port: 8080                            # gunicorn port (see Dockerfile)
     requests:
       memory: 256M

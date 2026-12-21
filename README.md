@@ -33,10 +33,11 @@ The result page shows the matching command line, so a report can be rerun in a t
 The result works like a small spreadsheet: click a column heading to sort (ascending,
 descending, original order), Shift+click more headings to sort by them next (the arrows
 are numbered 1, 2, ...), type in **Filter rows** to keep only matching rows, and the
-heading row, row numbers and totals stay in view while you scroll. Rows come in pages
-(**Rows per page**, default 2000, remembered in the browser) with Prev/Next above and below
-the table. The page holds up to 5000 rows (`METRICS_MAX_HTML_ROWS`); sorting, filtering and
-paging there use those rows.
+heading row, row numbers and totals stay in view while you scroll. The page shows one page
+of rows at a time (**Rows per page**, default 2000, remembered in the browser) with Prev/Next
+above and below the table; sorting and filtering cover every row, not just the page. The
+rows go to the browser as data, up to `METRICS_MAX_HTML_ROWS` (default 100000, the `-A`
+limit); a larger report says so, and **Download all** still has every row.
 
 Each report runs in a child process with at most `METRICS_REPORT_MEMORY_MB` (default 768)
 of memory and `METRICS_REPORT_TIMEOUT` (default 240) seconds; a report that goes over

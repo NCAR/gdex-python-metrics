@@ -64,7 +64,7 @@
 
 {% if result %}
 <section class="result">
-  <p class="meta">{{ result.rows|length }} row{{ '' if result.rows|length == 1 else 's' }} in {{ '%.1f'|format(elapsed) }} s
+  <p class="meta">{{ '{:,}'.format(result.rows|length) }} row{{ '' if result.rows|length == 1 else 's' }} in {{ '%.1f'|format(elapsed) }} s
     &middot; command line: <code>{{ report.module }} {{ argv|join(' ') }}</code></p>
   <div class="sheet-bar">
     <label class="sheet-filter">Filter rows <input type="search" id="sheetFilter" placeholder="text in any column" autocomplete="off"></label>
@@ -79,8 +79,8 @@
       <span id="dlStatus" class="dl-status" role="status" aria-live="polite"></span>
     </span>
   </div>
-  {% if shown < result.rows|length %}
-  <p class="warn">The page holds the first {{ shown }} of {{ result.rows|length }} rows; sorting, filtering and paging here use those rows only. The Excel and CSV downloads have all {{ result.rows|length }}.</p>
+  {% if rows|length < result.rows|length %}
+  <p class="warn">The page has the first {{ '{:,}'.format(rows|length) }} of {{ '{:,}'.format(result.rows|length) }} rows; sorting, filtering and paging here use those rows only. Download all has every row.</p>
   {% endif %}
   <p class="hint">Click a column heading to sort (again for descending, a third time for the original order); Shift+click more headings to sort by them next, numbered 1, 2, &hellip;{% if result.totals %} The totals row is for all rows and does not change with the filter.{% endif %}</p>
   <div class="pager">
@@ -94,16 +94,13 @@
   <div class="sheet">
   <table class="data" id="sheet" data-name="{{ report.name }}usage" data-total="{{ result.rows|length }}" data-prec="{{ result.precision|tojson|forceescape }}" data-export="{{ export_url }}">
     <thead><tr><th class="rn" scope="col">#</th>{% for t in result.titles %}<th scope="col" aria-sort="none" data-col="{{ loop.index0 }}"{% if result.right[loop.index0] %} class="num"{% endif %}><button type="button">{{ t }}</button></th>{% endfor %}</tr></thead>
-    <tbody>
-    {% for row in result.rows[:shown] %}
-      <tr><td class="rn">{{ loop.index }}</td>{% for v in row %}{% set k = sort_key(v) %}<td{% if result.right[loop.index0] %} class="num"{% endif %}{% if k is not none %} data-v="{{ k }}"{% endif %}>{{ fmt(v, result.precision[loop.index0]) }}</td>{% endfor %}</tr>
-    {% endfor %}
-    </tbody>
+    <tbody></tbody>
     {% if result.totals %}
     <tfoot><tr><td class="rn"></td>{% for v in result.totals %}<td{% if result.right[loop.index0] %} class="num"{% endif %}>{{ fmt(v, result.precision[loop.index0]) }}</td>{% endfor %}</tr></tfoot>
     {% endif %}
   </table>
   </div>
+  <script type="application/json" id="sheetData">{{ rows|tojson }}</script>
   <div class="pager pager-bottom"><span class="pg-nav"><button type="button" data-go="first" title="First page">&laquo;</button><button type="button" data-go="prev">&lsaquo; Prev</button>
     <span class="pg-info"></span>
     <button type="button" data-go="next">Next &rsaquo;</button><button type="button" data-go="last" title="Last page">&raquo;</button></span></div>

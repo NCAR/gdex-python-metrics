@@ -11,7 +11,8 @@ Settings (environment):
    PGDB01_DSSDBPASS      dssdb password, read by rda_python_common itself
    METRICS_DEV_USER      local development only: act as this login when the request has
                          no X-Gdexms-User header (never set it on CIRRUS)
-   METRICS_MAX_HTML_ROWS rows the page holds (default 5000); the downloads of all rows have them all
+   METRICS_MAX_HTML_ROWS rows sent to the browser, which shows them a page at a time
+                         (default 100000, the -A limit); Download all has every row
    METRICS_REPORT_MEMORY_MB  memory (MB) one report may use (default 768; 0 = no limit)
    METRICS_REPORT_TIMEOUT    seconds one report may take (default 240, under gunicorn's
                          300; 0 = no limit). With either set, each report runs in a child
@@ -69,11 +70,22 @@ def csv_cell(value, precision):
    return text
 
 
-def sort_key(value):
-   """The value the browser sorts a cell by (data-v), or None to sort by its text."""
-   if isinstance(value, numbers.Number) and not isinstance(value, bool):
-      return value
-   return None
+def sheet_rows(result, limit):
+   """The first `limit` rows for the browser, which draws one page at a time: a text cell
+   as its text, a number as [text as shown, number] (the number sorts and is exported)."""
+   prec = result['precision']
+   out = []
+   for row in result['rows'][:limit]:
+      cells = []
+      for i, v in enumerate(row):
+         text = format_cell(v, prec[i])
+         if isinstance(v, numbers.Number) and not isinstance(v, bool):
+            n = float(v)
+            cells.append([text, int(v) if n.is_integer() and abs(n) < 2 ** 53 else n])
+         else:
+            cells.append(text)
+      out.append(cells)
+   return out
 
 
 def append_values(ws, row, values):
@@ -133,7 +145,7 @@ def create_app(test_config=None):
    timeout = int(os.environ.get('METRICS_REPORT_TIMEOUT', '240'))
    app.config.from_mapping(
       DEV_USER=os.environ.get('METRICS_DEV_USER'),
-      MAX_HTML_ROWS=int(os.environ.get('METRICS_MAX_HTML_ROWS', '5000')),
+      MAX_HTML_ROWS=int(os.environ.get('METRICS_MAX_HTML_ROWS', '100000')),
       RUN_REPORT=limited_runner(memory_mb, timeout) if memory_mb > 0 or timeout > 0 else run_report,
       MAX_CONTENT_LENGTH=32 * 1024 * 1024,   # an export of the rows on the page
    )
@@ -201,7 +213,7 @@ def create_app(test_config=None):
       form = request.args
       result = error = argv = None
       elapsed = 0
-      shown = 0
+      rows = []
       if form.get('run'):
          try:
             argv = rpt.build_argv(form)
@@ -217,11 +229,10 @@ def create_app(test_config=None):
          if result is not None and form.get('format') in EXPORT_TYPES:
             return export_response(name, rpt, result, argv, form.get('format'))
          if result is not None:
-            shown = min(len(result['rows']), app.config['MAX_HTML_ROWS'])
+            rows = sheet_rows(result, app.config['MAX_HTML_ROWS'])
       return render_template('report.html', report=rpt, form=form, result=result, error=error,
-                             argv=argv, elapsed=elapsed, shown=shown, fmt=format_cell,
+                             argv=argv, elapsed=elapsed, rows=rows, fmt=format_cell,
                              user=current_user(), version=__version__,
-                             sort_key=sort_key,
                              export_urls={f: url_for('report', name=name, **dict(form.items(), format=f))
                                           for f in EXPORT_TYPES},
                              export_url=url_for('export', name=name))

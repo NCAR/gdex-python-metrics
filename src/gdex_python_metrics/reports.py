@@ -18,6 +18,7 @@ import resource
 import select
 import signal
 import sys
+import threading
 import time
 import traceback
 from functools import lru_cache
@@ -293,6 +294,27 @@ class WebViewMixin:
    def write_message(self, msg, file, logact):
       return super().write_message(msg, None, logact)
 
+   def pgconnect(self, *args, **kwargs):
+      # remembered so a report stopped for time can cancel its query in the database
+      conn = super().pgconnect(*args, **kwargs)
+      if conn and conn not in ACTIVE_DB:
+         ACTIVE_DB.append(conn)
+      return conn
+
+
+ACTIVE_DB = []   # database connections opened by reports in this process
+
+
+def cancel_queries():
+   """Ask PostgreSQL to cancel whatever the report's connections are running: killing
+   the report process alone would leave its query running in the database."""
+   for conn in ACTIVE_DB:
+      try:
+         cancel = getattr(conn, 'cancel_safe', None) or conn.cancel
+         cancel()
+      except Exception:
+         pass
+
 
 @lru_cache(maxsize=None)
 def web_view_class(cls):
@@ -317,8 +339,13 @@ def run_report(report, argv):
          pass
 
 
-TOO_LARGE = ("The report needs more {} than one report may use. Narrow the dates or the "
-             "datasets, or leave out a column such as #UNIQUSER that counts distinct values.")
+REDUCE = ("Reduce its size by changing the conditions (a shorter date range, fewer datasets "
+          "or other narrower values), or leave out a column such as #UNIQUSER that counts "
+          "distinct values, then run it again.")
+TOO_SLOW = "The query is too big: the report was stopped after {} seconds. " + REDUCE
+TOO_LARGE = "The query is too big: the report needs more memory{} than one report may use. " + REDUCE
+TIMEOUT_EXIT = 75   # exit status of a report child that stopped itself for time
+GRACE = 10          # seconds the child gets to cancel its query before it is killed
 
 
 class ReportTooLarge(ViewError):
@@ -342,7 +369,9 @@ def limited_runner(memory_mb=0, timeout=0, run=None):
    Args:
       memory_mb (int): the most memory (MB) a report may add to the worker's size
          (RLIMIT_AS; Linux only); 0 for no limit.
-      timeout (int): the most seconds a report may take; 0 for no limit.
+      timeout (int): the most seconds a report may take; 0 for no limit. When time runs
+         out the child cancels its database query and exits (the parent kills it
+         GRACE seconds later if it has not).
       run: the function that runs the report in the child (default run_report()).
 
    The child sends the result back pickled through a pipe. Going over a limit raises
@@ -352,6 +381,14 @@ def limited_runner(memory_mb=0, timeout=0, run=None):
 
    def child(report, argv, wfd):
       try:
+         del ACTIVE_DB[:]   # the worker's own connections, if any, are not this report's
+         if timeout > 0:
+            def stop():
+               cancel_queries()
+               os._exit(TIMEOUT_EXIT)
+            timer = threading.Timer(timeout, stop)
+            timer.daemon = True
+            timer.start()
          if memory_mb > 0:
             base = address_space()
             if base:
@@ -382,7 +419,7 @@ def limited_runner(memory_mb=0, timeout=0, run=None):
          child(report, argv, wfd)
       os.close(wfd)
       chunks = []
-      deadline = time.monotonic() + timeout if timeout > 0 else None
+      deadline = time.monotonic() + timeout + GRACE if timeout > 0 else None
       timedout = False
       try:
          while True:
@@ -405,17 +442,18 @@ def limited_runner(memory_mb=0, timeout=0, run=None):
             except ProcessLookupError:
                pass
          _, status = os.waitpid(pid, 0)
-      if timedout:
-         raise ReportTooLarge(TOO_LARGE.format("time ({} seconds)".format(timeout)))
+      if timedout or (not chunks and os.WIFEXITED(status) and os.WEXITSTATUS(status) == TIMEOUT_EXIT):
+         log.warning('report %s %s stopped after %s seconds', getattr(report, 'module', report), argv, timeout)
+         raise ReportTooLarge(TOO_SLOW.format(timeout))
       try:
          kind, value = pickle.loads(b''.join(chunks))
       except Exception:   # the child died before it could answer: killed for its memory
          log.warning('report child %s ended with status %s and no result', pid, status)
-         raise ReportTooLarge(TOO_LARGE.format("memory"))
+         raise ReportTooLarge(TOO_LARGE.format(""))
       if kind == 'ok':
          return value
       if kind == 'memory':
-         raise ReportTooLarge(TOO_LARGE.format("memory ({} MB)".format(memory_mb)))
+         raise ReportTooLarge(TOO_LARGE.format(" ({} MB)".format(memory_mb)))
       if kind == 'view':
          raise ViewError(value)
       raise RuntimeError("report failed in its child process:\n" + value)

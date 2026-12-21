@@ -203,9 +203,23 @@ def test_limited_runner_too_large():
    with pytest.raises(ReportTooLarge, match='memory'):
       limited_runner(64, 30, run=killed)(None, [])
    start = time.monotonic()
-   with pytest.raises(ReportTooLarge, match=r'time \(1 seconds\)'):
+   with pytest.raises(ReportTooLarge, match=r'stopped after 1 seconds\. Reduce its size by changing the conditions'):
       limited_runner(0, 1, run=lambda r, a: time.sleep(30))(None, [])
-   assert time.monotonic() - start < 10
+   assert time.monotonic() - start < 5   # the child stops itself; no wait for the kill
+
+
+def test_limited_runner_timeout_cancels_the_query(tmp_path):
+   from gdex_python_metrics import reports
+   mark = tmp_path / 'cancelled'
+   class Conn:   # stands in for the report's psycopg connection
+      def cancel(self):
+         mark.write_text('yes')
+   def slow(r, a):
+      reports.ACTIVE_DB.append(Conn())
+      time.sleep(30)
+   with pytest.raises(ReportTooLarge, match='too big'):
+      limited_runner(0, 1, run=slow)(None, [])
+   assert mark.read_text() == 'yes'
 
 
 @pytest.mark.skipif(address_space() is None, reason='RLIMIT_AS is set from /proc (Linux)')
@@ -221,6 +235,7 @@ def test_report_too_large_shows_message():
    app = create_app({'TESTING': True, 'DEV_USER': 'tester', 'RUN_REPORT': too_large})
    page = app.test_client().get('/metrics/all?C=TC&v_y=2025&run=1').get_data(as_text=True)
    assert 'needs more memory than one report may use' in page
+   assert 'a report too big to finish in 4 minutes is stopped' in page   # default 240 s
 
 
 def test_columns_ordered_by_type_then_letter():

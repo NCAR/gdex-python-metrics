@@ -27,7 +27,7 @@ webapp:
   # Plain (non-secret) env vars. The database defaults come from rda_python_common: the
   # view tools read from the view-only server pgdb02.k8s.ucar.edu, login dssdb.
   env:
-    METRICS_MAX_HTML_ROWS: "5000"         # rows shown on the page; the CSV download has all
+    METRICS_MAX_HTML_ROWS: "100000"       # rows sent to the browser (shown a page at a time); Download all has every row
     METRICS_REPORT_MEMORY_MB: "768"       # most memory one report may use (2 workers x 768 < 2G)
     METRICS_REPORT_TIMEOUT: "240"         # most seconds one report may take (gunicorn timeout is 300)
   # After changing a value in OpenBao, bump this to re-read the secrets and restart the pods.

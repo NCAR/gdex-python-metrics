@@ -76,7 +76,8 @@ def test_run_report(client, calls):
    assert 'format=csv' in page and resp.headers['Cache-Control'] == 'no-store'
    # spreadsheet view: sortable headings, numeric sort keys, Excel download
    assert 'id="sheet"' in page and 'aria-sort="none"' in page and 'format=xlsx' in page
-   assert 'data-v="1200"' in page and 'data-v="3.5"' in page
+   # rows come as data for the browser to draw a page at a time: numbers as [text, number]
+   assert '<script type="application/json" id="sheetData">[[["1", 1], "d627000", ["1,200", 1200], ["3.500", 3.5]], ' in page
 
 
 def test_invalid_input_never_runs(client, calls):
@@ -124,7 +125,7 @@ def test_row_cap(calls):
    app = create_app({'TESTING': True, 'MAX_HTML_ROWS': 1, 'RUN_REPORT': lambda r, a: TABLE})
    resp = app.test_client().get('/metrics/all?run=1&C=XTHB&v_y=2025', headers=USER)
    page = resp.data.decode()
-   assert 'holds the first 1 of 2 rows' in page and 'd633000' not in page and 'have all 2' in page
+   assert 'has the first 1 of 2 rows' in page and 'd633000' not in page and 'Download all has every row' in page
 
 
 def test_pager_and_downloads(calls):

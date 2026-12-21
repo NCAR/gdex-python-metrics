@@ -17,13 +17,16 @@ document.querySelectorAll('button.letter').forEach(function (btn) {
   var table = document.getElementById('sheet');
   if (!table) return;
   var tbody = table.tBodies[0];
-  var rows = Array.prototype.slice.call(tbody.rows);   // original order
-  rows.forEach(function (row, i) {
-    row.dataset.i = i;
+  // the rows come as data (a text cell as text, a number as [text, number]); only the
+  // rows of the current page are drawn
+  var rows = JSON.parse(document.getElementById('sheetData').textContent).map(function (c, i) {
+    var low = c.map(function (v) { return Array.isArray(v) ? null : v.toLowerCase(); });
     // text the filter searches: the report cells only, not the row number
-    row._text = Array.prototype.slice.call(row.cells, 1).map(function (td) { return td.textContent; }).join('\t').toLowerCase();
+    var text = c.map(function (v) { return Array.isArray(v) ? v[0] : v; }).join('\t').toLowerCase();
+    return { i: i, c: c, low: low, text: text };
   });
   var heads = table.tHead.rows[0].cells;
+  var right = Array.prototype.slice.call(heads, 1).map(function (h) { return h.classList.contains('num'); });
   var filter = document.getElementById('sheetFilter');
   var count = document.getElementById('sheetCount');
   var keys = [];   // sort keys in priority order: {col, dir}, dir 1 ascending, -1 descending
@@ -41,21 +44,18 @@ document.querySelectorAll('button.letter').forEach(function (btn) {
   function pageSize() { return parseInt(sizeSel.value, 10) || 2000; }
   function pageCount() { return Math.max(1, Math.ceil(view.length / pageSize())); }
 
-  function cellKey(row, col) {
-    var td = row.cells[col + 1];   // + the row-number column
-    var v = td.getAttribute('data-v');
-    return v !== null ? { n: parseFloat(v) } : { s: td.textContent.trim().toLowerCase() };
-  }
   // sort order of two rows on column col, direction dir (1 or -1); empty cells stay last either way
   function compare(a, b, col, dir) {
-    var x = cellKey(a, col), y = cellKey(b, col);
-    var xe = x.s === '', ye = y.s === '';
+    var x = a.c[col], y = b.c[col];
+    var xn = Array.isArray(x), yn = Array.isArray(y);
+    var xe = !xn && x === '', ye = !yn && y === '';
     if (xe || ye) return xe === ye ? 0 : (xe ? 1 : -1);
-    if ('n' in x && 'n' in y) return (x.n - y.n) * dir;
-    if ('n' in x) return -dir;
-    if ('n' in y) return dir;
-    if (x.s === y.s) return 0;
-    return (x.s < y.s ? -1 : 1) * dir;
+    if (xn && yn) return (x[1] - y[1]) * dir;
+    if (xn) return -dir;
+    if (yn) return dir;
+    x = a.low[col]; y = b.low[col];
+    if (x === y) return 0;
+    return (x < y ? -1 : 1) * dir;
   }
   // sort and filter all rows into view; then show page `to` (0 = first)
   function render(to) {
@@ -66,15 +66,29 @@ document.querySelectorAll('button.letter').forEach(function (btn) {
           var c = compare(a, b, keys[k].col, keys[k].dir);
           if (c) return c;
         }
-        return a.dataset.i - b.dataset.i;
+        return a.i - b.i;
       });
     }
     var q = filter.value.trim().toLowerCase();
-    view = q ? list.filter(function (row) { return row._text.indexOf(q) >= 0; }) : list;
-    view.forEach(function (row, i) { row.cells[0].textContent = i + 1; });   // row numbers follow the view
+    view = q ? list.filter(function (row) { return row.text.indexOf(q) >= 0; }) : list;
     count.textContent = q ? view.length + ' of ' + rows.length + ' rows match' : '';
     dlFiltered.hidden = !q;
     showPage(to || 0);
+  }
+  // a table row: the row number (its place in the view), then the report cells
+  function drawRow(row, n) {
+    var tr = document.createElement('tr');
+    var td = document.createElement('td');
+    td.className = 'rn';
+    td.textContent = n;
+    tr.appendChild(td);
+    row.c.forEach(function (v, col) {
+      td = document.createElement('td');
+      if (right[col]) td.className = 'num';
+      td.textContent = Array.isArray(v) ? v[0] : v;
+      tr.appendChild(td);
+    });
+    return tr;
   }
   // put only the rows of page p in the table
   function showPage(p) {
@@ -82,7 +96,7 @@ document.querySelectorAll('button.letter').forEach(function (btn) {
     page = Math.min(Math.max(p, 0), n - 1);
     var start = page * size, end = Math.min(start + size, view.length);
     var frag = document.createDocumentFragment();
-    for (var i = start; i < end; i++) frag.appendChild(view[i]);
+    for (var i = start; i < end; i++) frag.appendChild(drawRow(view[i], i + 1));
     tbody.replaceChildren(frag);
     var info = view.length ? 'Rows ' + (start + 1).toLocaleString() + '\u2013' + end.toLocaleString() +
                ' of ' + view.length.toLocaleString() + ' \u00b7 page ' + (page + 1) + ' of ' + n : 'No rows match';
@@ -175,18 +189,12 @@ document.querySelectorAll('button.letter').forEach(function (btn) {
   fmtSel.addEventListener('change', setFormat);
   setFormat();
   var prec = JSON.parse(table.getAttribute('data-prec'));
-  var right = Array.prototype.slice.call(heads, 1).map(function (h) { return h.classList.contains('num'); });
   function download(list, part, btn) {
     var payload = {
       format: fmtSel.value, part: part, query: location.search, precision: prec, right: right,
       titles: Array.prototype.slice.call(heads, 1).map(function (h) { return h.textContent.trim(); }),
       rows: list.map(function (row) {
-        return Array.prototype.slice.call(row.cells, 1).map(function (td) {
-          var v = td.getAttribute('data-v');
-          if (v !== null) return Number(v);
-          var t = td.textContent.trim();
-          return t === '' ? null : t;
-        });
+        return row.c.map(function (v) { return Array.isArray(v) ? v[1] : (v === '' ? null : v); });
       })
     };
     btn.disabled = true;
@@ -211,7 +219,8 @@ document.querySelectorAll('button.letter').forEach(function (btn) {
     }).then(function () { btn.disabled = false; });
   }
   dlPage.addEventListener('click', function () {
-    download(Array.prototype.slice.call(tbody.rows), 'page' + (page + 1), dlPage);
+    var size = pageSize();
+    download(view.slice(page * size, (page + 1) * size), 'page' + (page + 1), dlPage);
   });
   dlFiltered.addEventListener('click', function () { download(view, 'filtered', dlFiltered); });
   render(0);

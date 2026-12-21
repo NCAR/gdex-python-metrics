@@ -124,7 +124,18 @@ def test_row_cap(calls):
    app = create_app({'TESTING': True, 'MAX_HTML_ROWS': 1, 'RUN_REPORT': lambda r, a: TABLE})
    resp = app.test_client().get('/metrics/all?run=1&C=XTHB&v_y=2025', headers=USER)
    page = resp.data.decode()
-   assert 'Showing the first 1 rows' in page and 'd633000' not in page and 'have all 2' in page
+   assert 'holds the first 1 of 2 rows' in page and 'd633000' not in page and 'have all 2' in page
+
+
+def test_pager_and_downloads(calls):
+   app = create_app({'TESTING': True, 'RUN_REPORT': lambda r, a: TABLE})
+   page = app.test_client().get('/metrics/all?run=1&C=XTHB&v_y=2025', headers=USER).get_data(as_text=True)
+   assert 'data-total="2"' in page and 'id="pageSize"' in page
+   assert '<option value="2000" selected>2,000</option>' in page
+   assert 'id="dlPage" hidden' in page and 'id="dlFiltered" hidden' in page   # JS shows them
+   assert 'id="dlFormat"' in page and 'data-txt="/metrics/all?' in page and 'format=txt' in page
+   assert 'data-prec="[0, 0, 0, 3]"' in page and 'data-export="/metrics/all/export"' in page
+   assert page.count('data-go="next"') == 2   # pager above and below the table
 
 
 def test_static(client):
@@ -236,3 +247,49 @@ def test_multi_column_sort_assets(client):
    assert 'ev.shiftKey' in js and "setAttribute('data-rank'" in js
    css = client.get('/metrics/static/metrics.css', headers=USER).get_data(as_text=True)
    assert 'button[data-rank]::after' in css and 'attr(data-rank)' in css
+
+
+def test_text_download(calls):
+   app = create_app({'TESTING': True, 'RUN_REPORT': lambda r, a: TABLE})
+   resp = app.test_client().get('/metrics/all?run=1&C=XTHB&v_y=2025&format=txt', headers=USER)
+   assert resp.status_code == 200 and 'allusage.txt' in resp.headers['Content-Disposition']
+   assert resp.get_data(as_text=True).splitlines() == [
+      '# All usage (web and orders combined): viewallusage -C XTHB -y 2025', '',
+      'INDEX  DATASET  #READ  MBYTEREAD',
+      '-----  -------  -----  ---------',
+      '    1  d627000  1,200      3.500',
+      '    2  d633000      7      0.250',
+      'TOTAL           1,207      3.750']
+
+
+EXPORT = {'part': 'page2', 'query': '?run=1&C=XTHB&v_y=2025', 'titles': ['INDEX', 'DATASET', '#READ', 'MBYTEREAD'],
+          'right': [True, False, True, True], 'precision': [0, 0, 0, 3],
+          'rows': [[2, 'd633000', 7, 0.25], [1, '=cmd()', 1200, 3.5]]}
+
+
+def test_export_page_rows(client):
+   resp = client.post('/metrics/all/export', json=dict(EXPORT, format='csv'), headers=USER)
+   assert resp.status_code == 200 and 'allusage-page2.csv' in resp.headers['Content-Disposition']
+   assert resp.get_data(as_text=True).splitlines() == [
+      'INDEX,DATASET,#READ,MBYTEREAD', '2,d633000,7,0.250', "1,'=cmd(),1200,3.500"]
+   resp = client.post('/metrics/all/export', json=dict(EXPORT, format='txt', part='filtered'), headers=USER)
+   assert 'allusage-filtered.txt' in resp.headers['Content-Disposition']
+   text = resp.get_data(as_text=True).splitlines()
+   assert text[0] == '# All usage (web and orders combined): viewallusage -C XTHB -y 2025'
+   assert text[-1] == '    1  =cmd()   1,200      3.500' and 'TOTAL' not in resp.get_data(as_text=True)
+   from io import BytesIO
+   from openpyxl import load_workbook
+   resp = client.post('/metrics/all/export', json=dict(EXPORT, format='xlsx'), headers=USER)
+   ws = load_workbook(BytesIO(resp.data))['all']
+   assert [c.value for c in ws[3]] == [1, '=cmd()', 1200, 3.5] and ws['B3'].data_type == 's'
+   assert ws['D2'].number_format == '#,##0.000'
+
+
+def test_export_refuses_bad_input(client):
+   for bad in [dict(EXPORT, format='exe'), dict(EXPORT, format='csv', part='../x'),
+               dict(EXPORT, format='csv', rows=[[1, 2]]), dict(EXPORT, format='csv', rows=[[1, {}, 3, 4]]),
+               dict(EXPORT, format='csv', precision=[0, 0, 0, 99]), dict(EXPORT, format='csv', query='C=%%%')]:
+      assert client.post('/metrics/all/export', json=bad, headers=USER).status_code == 400
+   assert client.post('/metrics/all/export', data='nope', headers=USER).status_code == 400
+   assert client.post('/metrics/nosuch/export', json=dict(EXPORT, format='csv'), headers=USER).status_code == 404
+   assert client.post('/metrics/all/export', json=dict(EXPORT, format='csv')).status_code == 401

@@ -11,7 +11,7 @@ Settings (environment):
    PGDB01_DSSDBPASS      dssdb password, read by rda_python_common itself
    METRICS_DEV_USER      local development only: act as this login when the request has
                          no X-Gdexms-User header (never set it on CIRRUS)
-   METRICS_MAX_HTML_ROWS rows shown on the page (default 5000); the CSV has them all
+   METRICS_MAX_HTML_ROWS rows the page holds (default 5000); the downloads of all rows have them all
    METRICS_REPORT_MEMORY_MB  memory (MB) one report may use (default 768; 0 = no limit)
    METRICS_REPORT_TIMEOUT    seconds one report may take (default 240, under gunicorn's
                          300; 0 = no limit). With either set, each report runs in a child
@@ -27,12 +27,14 @@ import os
 import re
 import socket
 import time
+from urllib.parse import parse_qsl
 
 from openpyxl import Workbook
 from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
 from flask import Flask, Response, abort, render_template, request, url_for
+from werkzeug.datastructures import MultiDict
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import __version__
@@ -53,11 +55,18 @@ def format_cell(value, precision):
    return str(value)
 
 
+FORMULA_RE = re.compile(r'[=+\-@]')
+NUMBER_RE = re.compile(r'-?[\d.,]+')
+
+
 def csv_cell(value, precision):
    if value is None: return ''
    if precision and isinstance(value, numbers.Number) and not isinstance(value, bool):
       return '{:.{}f}'.format(value, precision)
-   return str(value)
+   text = str(value)
+   if isinstance(value, str) and FORMULA_RE.match(text) and not NUMBER_RE.fullmatch(text):
+      text = "'" + text   # text from the database never opens as a spreadsheet formula
+   return text
 
 
 def sort_key(value):
@@ -81,6 +90,37 @@ def excel_format(precision):
    return '#,##0.' + '0' * precision if precision else '#,##0'
 
 
+def text_lines(result):
+   """The result as aligned columns of formatted text, the way the page shows it: numbers
+   with thousands separators and the column's decimal places, right-aligned."""
+   prec, right = result['precision'], result['right']
+   body = [[format_cell(v, prec[i]) for i, v in enumerate(row)] for row in result['rows']]
+   if result.get('totals'):
+      body.append([format_cell(v, prec[i]) for i, v in enumerate(result['totals'])])
+   titles = [str(t) for t in result['titles']]
+   widths = [max([len(t)] + [len(r[i]) for r in body]) for i, t in enumerate(titles)]
+   def line(cells):
+      return '  '.join(c.rjust(widths[i]) if right[i] else c.ljust(widths[i])
+                       for i, c in enumerate(cells)).rstrip()
+   out = [line(titles), line(['-' * w for w in widths])]
+   out.extend(line(r) for r in body)
+   return out
+
+
+EXPORT_TYPES = {'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                'csv': 'text/csv', 'txt': 'text/plain'}
+PART_RE = re.compile(r'page\d{1,6}|filtered')
+
+
+def export_value(value):
+   """A cell sent back by the browser: a number, text, or None; anything else is refused."""
+   if value is None or isinstance(value, str):
+      return value
+   if isinstance(value, (int, float)) and not isinstance(value, bool):
+      return value
+   raise ValueError('bad cell')
+
+
 def create_app(test_config=None):
    """Create and configure the app.
 
@@ -95,6 +135,7 @@ def create_app(test_config=None):
       DEV_USER=os.environ.get('METRICS_DEV_USER'),
       MAX_HTML_ROWS=int(os.environ.get('METRICS_MAX_HTML_ROWS', '5000')),
       RUN_REPORT=limited_runner(memory_mb, timeout) if memory_mb > 0 or timeout > 0 else run_report,
+      MAX_CONTENT_LENGTH=32 * 1024 * 1024,   # an export of the rows on the page
    )
    if test_config:
       app.config.update(test_config)
@@ -173,20 +214,58 @@ def create_app(test_config=None):
          except Exception:   # a tool failing in a way it does not report itself
             log.exception('%s %s failed: %s', name, rpt.module, argv)
             error = 'The report failed with an internal error; it has been logged.'
-         if result is not None and form.get('format') == 'csv':
-            return csv_response(name, result)
-         if result is not None and form.get('format') == 'xlsx':
-            return xlsx_response(name, rpt, result, argv)
+         if result is not None and form.get('format') in EXPORT_TYPES:
+            return export_response(name, rpt, result, argv, form.get('format'))
          if result is not None:
             shown = min(len(result['rows']), app.config['MAX_HTML_ROWS'])
       return render_template('report.html', report=rpt, form=form, result=result, error=error,
                              argv=argv, elapsed=elapsed, shown=shown, fmt=format_cell,
                              user=current_user(), version=__version__,
                              sort_key=sort_key,
-                             csv_url=url_for('report', name=name, **dict(form.items(), format='csv')),
-                             xlsx_url=url_for('report', name=name, **dict(form.items(), format='xlsx')))
+                             export_urls={f: url_for('report', name=name, **dict(form.items(), format=f))
+                                          for f in EXPORT_TYPES},
+                             export_url=url_for('export', name=name))
 
-   def csv_response(name, result):
+   @app.post(PREFIX + '/<name>/export')
+   def export(name):
+      """Rows the browser holds (the current page, or the rows matching its filter) as a
+      file, without running the report again. The body is JSON: format, part (pageN or
+      filtered), query (the report's query string, for the command line), titles, right,
+      precision and rows."""
+      rpt = get_reports().get(name)
+      if not rpt:
+         abort(404)
+      data = request.get_json(silent=True)
+      try:
+         fmt, part = data['format'], data['part']
+         titles = [str(t) for t in data['titles']]
+         ncol = len(titles)
+         right = [bool(v) for v in data['right']]
+         prec = [int(v) for v in data['precision']]
+         rows = [[export_value(v) for v in row] for row in data['rows']]
+         if (fmt not in EXPORT_TYPES or not PART_RE.fullmatch(part) or not ncol
+               or len(right) != ncol or len(prec) != ncol or any(not 0 <= p <= 10 for p in prec)
+               or len(rows) > app.config['MAX_HTML_ROWS'] or any(len(r) != ncol for r in rows)):
+            raise ValueError('bad export')
+         argv = rpt.build_argv(MultiDict(parse_qsl(str(data.get('query', '')).lstrip('?'))))
+      except (TypeError, KeyError, ValueError, FormError):
+         abort(400)
+      result = {'titles': titles, 'right': right, 'precision': prec, 'rows': rows, 'totals': None}
+      return export_response(name, rpt, result, argv, fmt, '-' + part)
+
+   def export_response(name, rpt, result, argv, fmt, suffix=''):
+      if fmt == 'xlsx':
+         body = xlsx_bytes(name, rpt, result, argv)
+      elif fmt == 'csv':
+         body = csv_text(result)
+      else:
+         body = '\n'.join(['# {}: {} {}'.format(rpt.title, rpt.module, ' '.join(argv)), '']
+                          + text_lines(result)) + '\n'
+      resp = Response(body, mimetype=EXPORT_TYPES[fmt])
+      resp.headers['Content-Disposition'] = 'attachment; filename="{}usage{}.{}"'.format(name, suffix, fmt)
+      return resp
+
+   def csv_text(result):
       buf = io.StringIO()
       out = csv.writer(buf)
       out.writerow(result['titles'])
@@ -195,12 +274,10 @@ def create_app(test_config=None):
          out.writerow([csv_cell(v, prec[i]) for i, v in enumerate(row)])
       if result['totals']:
          out.writerow([csv_cell(v, prec[i]) for i, v in enumerate(result['totals'])])
-      resp = Response(buf.getvalue(), mimetype='text/csv')
-      resp.headers['Content-Disposition'] = 'attachment; filename="{}usage.csv"'.format(name)
-      return resp
+      return buf.getvalue()
 
-   def xlsx_response(name, rpt, result, argv):
-      """All rows as an Excel workbook: numbers stay numbers, header frozen, AutoFilter on."""
+   def xlsx_bytes(name, rpt, result, argv):
+      """The rows as an Excel workbook: numbers stay numbers, header frozen, AutoFilter on."""
       wb = Workbook()
       ws = wb.active
       ws.title = name[:31]
@@ -232,9 +309,6 @@ def create_app(test_config=None):
       cmd.append(['command line', '{} {}'.format(rpt.module, ' '.join(argv))])
       buf = io.BytesIO()
       wb.save(buf)
-      resp = Response(buf.getvalue(),
-                      mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-      resp.headers['Content-Disposition'] = 'attachment; filename="{}usage.xlsx"'.format(name)
-      return resp
+      return buf.getvalue()
 
    return app

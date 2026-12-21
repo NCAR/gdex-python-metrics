@@ -70,17 +70,29 @@
     <label class="sheet-filter">Filter rows <input type="search" id="sheetFilter" placeholder="text in any column" autocomplete="off"></label>
     <span id="sheetCount" class="sheet-count"></span>
     <span class="sheet-downloads">
-      <a class="dl" href="{{ xlsx_url }}" title="All rows as an Excel workbook (numbers kept as numbers, AutoFilter on)">Download Excel (.xlsx)</a>
-      <a class="dl" href="{{ csv_url }}" title="All rows as comma-separated text">Download CSV</a>
-      <button type="button" id="sheetCsv" title="Only the rows shown, in the current sort and filter">Download view (CSV)</button>
+      <label class="dl-format">Format <select id="dlFormat">
+        <option value="xlsx">Excel (.xlsx)</option><option value="csv">CSV (.csv)</option><option value="txt">Formatted text (.txt)</option>
+      </select></label>
+      <a class="dl" id="dlAll" href="{{ export_urls.xlsx }}"{% for f, u in export_urls.items() %} data-{{ f }}="{{ u }}"{% endfor %} title="All {{ result.rows|length }} rows (the report runs again)">Download all</a>
+      <button type="button" id="dlPage" hidden title="Only the rows on this page, in the current sort and filter">Download current page</button>
+      <button type="button" id="dlFiltered" hidden title="Every row that matches the filter, in the current sort">Download filtered rows</button>
+      <span id="dlStatus" class="dl-status" role="status" aria-live="polite"></span>
     </span>
   </div>
   {% if shown < result.rows|length %}
-  <p class="warn">Showing the first {{ shown }} rows; sorting and filtering here use those rows only. The Excel and CSV downloads have all {{ result.rows|length }}.</p>
+  <p class="warn">The page holds the first {{ shown }} of {{ result.rows|length }} rows; sorting, filtering and paging here use those rows only. The Excel and CSV downloads have all {{ result.rows|length }}.</p>
   {% endif %}
   <p class="hint">Click a column heading to sort (again for descending, a third time for the original order); Shift+click more headings to sort by them next, numbered 1, 2, &hellip;{% if result.totals %} The totals row is for all rows and does not change with the filter.{% endif %}</p>
+  <div class="pager">
+    <label>Rows per page <select id="pageSize">
+      {% for n in [100, 500, 1000, 2000, 5000, 10000] %}<option value="{{ n }}"{% if n == 2000 %} selected{% endif %}>{{ '{:,}'.format(n) }}</option>{% endfor %}
+    </select></label>
+    <span class="pg-nav"><button type="button" data-go="first" title="First page">&laquo;</button><button type="button" data-go="prev">&lsaquo; Prev</button>
+    <span class="pg-info" aria-live="polite"></span>
+    <button type="button" data-go="next">Next &rsaquo;</button><button type="button" data-go="last" title="Last page">&raquo;</button></span>
+  </div>
   <div class="sheet">
-  <table class="data" id="sheet" data-name="{{ report.name }}usage">
+  <table class="data" id="sheet" data-name="{{ report.name }}usage" data-total="{{ result.rows|length }}" data-prec="{{ result.precision|tojson|forceescape }}" data-export="{{ export_url }}">
     <thead><tr><th class="rn" scope="col">#</th>{% for t in result.titles %}<th scope="col" aria-sort="none" data-col="{{ loop.index0 }}"{% if result.right[loop.index0] %} class="num"{% endif %}><button type="button">{{ t }}</button></th>{% endfor %}</tr></thead>
     <tbody>
     {% for row in result.rows[:shown] %}
@@ -92,6 +104,9 @@
     {% endif %}
   </table>
   </div>
+  <div class="pager pager-bottom"><span class="pg-nav"><button type="button" data-go="first" title="First page">&laquo;</button><button type="button" data-go="prev">&lsaquo; Prev</button>
+    <span class="pg-info"></span>
+    <button type="button" data-go="next">Next &rsaquo;</button><button type="button" data-go="last" title="Last page">&raquo;</button></span></div>
 </section>
 {% endif %}
 {% endblock %}

@@ -33,18 +33,34 @@ The result page shows the matching command line, so a report can be rerun in a t
 The result works like a small spreadsheet: click a column heading to sort (ascending,
 descending, original order), Shift+click more headings to sort by them next (the arrows
 are numbered 1, 2, ...), type in **Filter rows** to keep only matching rows, and the
-heading row, row numbers and totals stay in view while you scroll. The page shows up to
-5000 rows (`METRICS_MAX_HTML_ROWS`); sorting and filtering there use those rows.
+heading row, row numbers and totals stay in view while you scroll. Rows come in pages
+(**Rows per page**, default 2000, remembered in the browser) with Prev/Next above and below
+the table. The page holds up to 5000 rows (`METRICS_MAX_HTML_ROWS`); sorting, filtering and
+paging there use those rows.
 
 Each report runs in a child process with at most `METRICS_REPORT_MEMORY_MB` (default 768)
 of memory and `METRICS_REPORT_TIMEOUT` (default 240) seconds; a report that goes over
 either gets a "too large" message (narrow the dates or datasets) instead of a Bad Gateway.
 
-- **Download Excel (.xlsx)**: all rows, numbers kept as numbers with the report's decimal
-  places, heading row frozen, AutoFilter on (sort and filter in Excel), plus a `command`
-  sheet with the command line.
-- **Download CSV**: all rows as text.
-- **Download view (CSV)**: only the rows on the page, in the current sort and filter.
+Pick a **Format** for the downloads (remembered in the browser):
+
+- **Excel (.xlsx)**: numbers kept as numbers with the report's decimal places, heading row
+  frozen, AutoFilter on (sort and filter in Excel), plus a `command` sheet with the command line.
+- **CSV (.csv)**: plain values as text (a value that would start a spreadsheet formula gets
+  a leading `'`).
+- **Formatted text (.txt)**: aligned columns as the page shows them (thousands separators,
+  numbers right-aligned), headed by the command line.
+
+Then:
+
+- **Download all**: every row and the totals; the report runs again on the server.
+- **Download current page**: only the rows on the current page, in the current sort and
+  filter; offered when the report has more rows than the page size.
+- **Download filtered rows**: every row that matches the filter, in the current sort;
+  offered while a filter is applied.
+
+The current page and the filtered rows are sent back to the server (`POST
+/metrics/<report>/export`), which builds the file without running the report again.
 
 Each report has a **Guide** button (on the main page and next to the report title): the
 tool's command-line help (`<tool>.usg` in rda_python_metrics) converted to an HTML page at

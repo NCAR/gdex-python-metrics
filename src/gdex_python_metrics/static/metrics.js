@@ -12,7 +12,7 @@ document.querySelectorAll('button.letter').forEach(function (btn) {
 
 // Result table as a small spreadsheet: click a heading to sort (ascending, descending,
 // original order), Shift+click to add a column as the next sort key, filter rows by
-// text, download the rows in view as CSV.
+// text, page through the rows, download all rows, the current page or the filtered rows.
 (function () {
   var table = document.getElementById('sheet');
   if (!table) return;
@@ -27,6 +27,19 @@ document.querySelectorAll('button.letter').forEach(function (btn) {
   var filter = document.getElementById('sheetFilter');
   var count = document.getElementById('sheetCount');
   var keys = [];   // sort keys in priority order: {col, dir}, dir 1 ascending, -1 descending
+  var total = parseInt(table.getAttribute('data-total'), 10) || rows.length;   // all rows of the report
+  var sizeSel = document.getElementById('pageSize');
+  var pagers = document.querySelectorAll('.pager');
+  var dlPage = document.getElementById('dlPage');
+  var dlFiltered = document.getElementById('dlFiltered');
+  var view = rows;   // rows in the current sort that match the filter
+  var page = 0;
+  try {
+    var saved = localStorage.getItem('metricsPageSize');
+    if (saved && sizeSel.querySelector('option[value="' + saved + '"]')) sizeSel.value = saved;
+  } catch (e) {}
+  function pageSize() { return parseInt(sizeSel.value, 10) || 2000; }
+  function pageCount() { return Math.max(1, Math.ceil(view.length / pageSize())); }
 
   function cellKey(row, col) {
     var td = row.cells[col + 1];   // + the row-number column
@@ -44,7 +57,8 @@ document.querySelectorAll('button.letter').forEach(function (btn) {
     if (x.s === y.s) return 0;
     return (x.s < y.s ? -1 : 1) * dir;
   }
-  function render() {
+  // sort and filter all rows into view; then show page `to` (0 = first)
+  function render(to) {
     var list = rows.slice();
     if (keys.length) {
       list.sort(function (a, b) {
@@ -55,15 +69,48 @@ document.querySelectorAll('button.letter').forEach(function (btn) {
         return a.dataset.i - b.dataset.i;
       });
     }
-    var q = filter.value.trim().toLowerCase(), shown = 0;
-    list.forEach(function (row) {
-      var hit = !q || row._text.indexOf(q) >= 0;
-      row.hidden = !hit;
-      if (hit) row.cells[0].textContent = ++shown;   // row numbers follow the view
-      tbody.appendChild(row);
-    });
-    count.textContent = q ? shown + ' of ' + rows.length + ' rows match' : '';
+    var q = filter.value.trim().toLowerCase();
+    view = q ? list.filter(function (row) { return row._text.indexOf(q) >= 0; }) : list;
+    view.forEach(function (row, i) { row.cells[0].textContent = i + 1; });   // row numbers follow the view
+    count.textContent = q ? view.length + ' of ' + rows.length + ' rows match' : '';
+    dlFiltered.hidden = !q;
+    showPage(to || 0);
   }
+  // put only the rows of page p in the table
+  function showPage(p) {
+    var size = pageSize(), n = pageCount();
+    page = Math.min(Math.max(p, 0), n - 1);
+    var start = page * size, end = Math.min(start + size, view.length);
+    var frag = document.createDocumentFragment();
+    for (var i = start; i < end; i++) frag.appendChild(view[i]);
+    tbody.replaceChildren(frag);
+    var info = view.length ? 'Rows ' + (start + 1).toLocaleString() + '\u2013' + end.toLocaleString() +
+               ' of ' + view.length.toLocaleString() + ' \u00b7 page ' + (page + 1) + ' of ' + n : 'No rows match';
+    Array.prototype.forEach.call(pagers, function (pg) {
+      pg.querySelector('.pg-info').textContent = info;
+      pg.querySelector('.pg-nav').hidden = n < 2;
+      pg.querySelectorAll('[data-go=first], [data-go=prev]').forEach(function (b) { b.disabled = page === 0; });
+      pg.querySelectorAll('[data-go=next], [data-go=last]').forEach(function (b) { b.disabled = page >= n - 1; });
+    });
+    document.querySelector('.pager-bottom').hidden = n < 2;
+    dlPage.hidden = total <= size;
+  }
+  Array.prototype.forEach.call(pagers, function (pg) {
+    pg.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button[data-go]');
+      if (!b) return;
+      var go = b.getAttribute('data-go');
+      showPage(go === 'first' ? 0 : go === 'prev' ? page - 1 : go === 'next' ? page + 1 : pageCount() - 1);
+      if (pg.classList.contains('pager-bottom')) table.scrollIntoView();
+    });
+  });
+  sizeSel.addEventListener('change', function () {
+    var first = page * parseInt(sizeSel.dataset.prev || 2000, 10);   // keep the first row of this page in view
+    sizeSel.dataset.prev = sizeSel.value;
+    try { localStorage.setItem('metricsPageSize', sizeSel.value); } catch (e) {}
+    showPage(Math.floor(first / pageSize()));
+  });
+  sizeSel.dataset.prev = sizeSel.value;
   Array.prototype.forEach.call(heads, function (th) {
     var btn = th.querySelector('button');
     if (!btn) return;
@@ -85,10 +132,10 @@ document.querySelectorAll('button.letter').forEach(function (btn) {
         keys = [{ col: col, dir: 1 }];   // a new sort on this column alone
       }
       showKeys();
-      render();
+      render(0);
     });
   });
-  filter.addEventListener('input', render);
+  filter.addEventListener('input', function () { render(0); });
 
   // arrows on the sorted headings, numbered when there is more than one key;
   // aria-sort only on the first key (ARIA allows one sorted header at a time)
@@ -111,31 +158,63 @@ document.querySelectorAll('button.letter').forEach(function (btn) {
     });
   }
 
-  function csvField(text) {
-    if (/^[=+\-@]/.test(text) && !/^-?[\d.,]+$/.test(text)) text = "'" + text;   // no formulas
-    return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  // Downloads in the chosen format (remembered in the browser). "Download all" is a link
+  // that runs the report again on the server; the current page and the filtered rows are
+  // sent from here to the server, which turns them into the file without a new run.
+  var fmtSel = document.getElementById('dlFormat');
+  var dlAll = document.getElementById('dlAll');
+  var dlStatus = document.getElementById('dlStatus');
+  try {
+    var savedFmt = localStorage.getItem('metricsDownloadFormat');
+    if (savedFmt && fmtSel.querySelector('option[value="' + savedFmt + '"]')) fmtSel.value = savedFmt;
+  } catch (e) {}
+  function setFormat() {
+    dlAll.href = dlAll.getAttribute('data-' + fmtSel.value);
+    try { localStorage.setItem('metricsDownloadFormat', fmtSel.value); } catch (e) {}
   }
-  document.getElementById('sheetCsv').addEventListener('click', function () {
-    var lines = [];
-    var titles = Array.prototype.slice.call(heads, 1).map(function (h) { return csvField(h.textContent.trim()); });
-    lines.push(titles.join(','));
-    Array.prototype.forEach.call(tbody.rows, function (row) {
-      if (row.hidden) return;
-      var cells = Array.prototype.slice.call(row.cells, 1).map(function (td) {
-        var v = td.getAttribute('data-v');
-        return csvField(v !== null ? v : td.textContent.trim());
+  fmtSel.addEventListener('change', setFormat);
+  setFormat();
+  var prec = JSON.parse(table.getAttribute('data-prec'));
+  var right = Array.prototype.slice.call(heads, 1).map(function (h) { return h.classList.contains('num'); });
+  function download(list, part, btn) {
+    var payload = {
+      format: fmtSel.value, part: part, query: location.search, precision: prec, right: right,
+      titles: Array.prototype.slice.call(heads, 1).map(function (h) { return h.textContent.trim(); }),
+      rows: list.map(function (row) {
+        return Array.prototype.slice.call(row.cells, 1).map(function (td) {
+          var v = td.getAttribute('data-v');
+          if (v !== null) return Number(v);
+          var t = td.textContent.trim();
+          return t === '' ? null : t;
+        });
+      })
+    };
+    btn.disabled = true;
+    dlStatus.textContent = 'Preparing\u2026';
+    fetch(table.getAttribute('data-export'), {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    }).then(function (resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      var m = /filename="([^"]+)"/.exec(resp.headers.get('Content-Disposition') || '');
+      return resp.blob().then(function (blob) {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = m ? m[1] : table.getAttribute('data-name') + '-' + part + '.' + fmtSel.value;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+        dlStatus.textContent = '';
       });
-      lines.push(cells.join(','));
-    });
-    var blob = new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/csv' });
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = table.getAttribute('data-name') + '-view.csv';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+    }).catch(function (err) {
+      dlStatus.textContent = 'Download failed (' + err.message + ')';
+    }).then(function () { btn.disabled = false; });
+  }
+  dlPage.addEventListener('click', function () {
+    download(Array.prototype.slice.call(tbody.rows), 'page' + (page + 1), dlPage);
   });
-  render();
+  dlFiltered.addEventListener('click', function () { download(view, 'filtered', dlFiltered); });
+  render(0);
 })();
 
 // Run report: show progress while the server runs the report (the page is replaced when

@@ -54,7 +54,7 @@
 <a href="{{ url_for('report', name=report.name) }}">Clear</a>
 <span id="runStatus" class="run-status" role="status" aria-live="polite" hidden>
   <span class="spinner" aria-hidden="true"></span> Running the report&hellip; <span id="runElapsed">0</span> s
-  <span class="hint">(a large report can take a few minutes)</span>
+  <span class="hint">({% if timeout %}a report too big to finish in {{ timeout // 60 if timeout % 60 == 0 else timeout }} {{ ('minute' if timeout == 60 else 'minutes') if timeout % 60 == 0 else 'seconds' }} is stopped{% else %}a large report can take a few minutes{% endif %})</span>
 </span>
 </form>
 

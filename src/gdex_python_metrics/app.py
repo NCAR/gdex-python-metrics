@@ -147,6 +147,7 @@ def create_app(test_config=None):
       DEV_USER=os.environ.get('METRICS_DEV_USER'),
       MAX_HTML_ROWS=int(os.environ.get('METRICS_MAX_HTML_ROWS', '100000')),
       RUN_REPORT=limited_runner(memory_mb, timeout) if memory_mb > 0 or timeout > 0 else run_report,
+      REPORT_TIMEOUT=timeout,
       MAX_CONTENT_LENGTH=32 * 1024 * 1024,   # an export of the rows on the page
    )
    if test_config:
@@ -232,6 +233,7 @@ def create_app(test_config=None):
             rows = sheet_rows(result, app.config['MAX_HTML_ROWS'])
       return render_template('report.html', report=rpt, form=form, result=result, error=error,
                              argv=argv, elapsed=elapsed, rows=rows, fmt=format_cell,
+                             timeout=app.config['REPORT_TIMEOUT'],
                              user=current_user(), version=__version__,
                              export_urls={f: url_for('report', name=name, **dict(form.items(), format=f))
                                           for f in EXPORT_TYPES},

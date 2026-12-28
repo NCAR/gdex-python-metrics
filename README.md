@@ -51,6 +51,9 @@ Pick a **Format** for the downloads (remembered in the browser):
   a leading `'`).
 - **Formatted text (.txt)**: aligned columns as the page shows them (thousands separators,
   numbers right-aligned), headed by the command line.
+- **JSON (.json)**: one object with the report title, the command line, the column titles
+  and `rows` (one object per row, keyed by column title; numbers stay numbers, empty cells
+  are `null`), plus `totals` when the report has a totals row.
 
 Then:
 

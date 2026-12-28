@@ -134,7 +134,7 @@ def test_pager_and_downloads(calls):
    assert 'data-total="2"' in page and 'id="pageSize"' in page
    assert '<option value="2000" selected>2,000</option>' in page
    assert 'id="dlPage" hidden' in page and 'id="dlFiltered" hidden' in page   # JS shows them
-   assert 'id="dlFormat"' in page and 'data-txt="/metrics/all?' in page and 'format=txt' in page
+   assert 'id="dlFormat"' in page and 'data-txt="/metrics/all?' in page and 'format=txt' in page and 'data-json="/metrics/all?' in page
    assert 'data-prec="[0, 0, 0, 3]"' in page and 'data-export="/metrics/all/export"' in page
    assert page.count('data-go="next"') == 2   # pager above and below the table
 
@@ -265,6 +265,19 @@ def test_multi_column_sort_assets(client):
    assert 'button[data-rank]::after' in css and 'attr(data-rank)' in css
 
 
+def test_json_download(calls):
+   from decimal import Decimal
+   table = dict(TABLE, rows=[[1, 'd633000', None, Decimal('0.2504')]], precision=[0, 0, 0, 3],
+                totals=['TOTAL', None, 5, Decimal('2.0')])
+   app = create_app({'TESTING': True, 'RUN_REPORT': lambda r, a: table})
+   resp = app.test_client().get('/metrics/all?run=1&C=XTHB&v_y=2025&format=json', headers=USER)
+   assert resp.status_code == 200 and 'allusage.json' in resp.headers['Content-Disposition']
+   doc = resp.get_json()
+   titles = doc['titles']
+   assert doc['rows'] == [dict(zip(titles, [1, 'd633000', None, 0.25]))]
+   assert doc['totals'] == dict(zip(titles, ['TOTAL', None, 5, 2.0]))
+
+
 def test_text_download(calls):
    app = create_app({'TESTING': True, 'RUN_REPORT': lambda r, a: TABLE})
    resp = app.test_client().get('/metrics/all?run=1&C=XTHB&v_y=2025&format=txt', headers=USER)
@@ -298,6 +311,13 @@ def test_export_page_rows(client):
    resp = client.post('/metrics/all/export', json=dict(EXPORT, format='xlsx'), headers=USER)
    ws = load_workbook(BytesIO(resp.data))['all']
    assert [c.value for c in ws[3]] == [1, '=cmd()', 1200, 3.5] and ws['B3'].data_type == 's'
+   resp = client.post('/metrics/all/export', json=dict(EXPORT, format='json'), headers=USER)
+   assert resp.mimetype == 'application/json' and 'allusage-page2.json' in resp.headers['Content-Disposition']
+   doc = resp.get_json()
+   assert doc['command'] == 'viewallusage -C XTHB -y 2025' and doc['titles'][1] == 'DATASET'
+   assert doc['rows'] == [{'INDEX': 2, 'DATASET': 'd633000', '#READ': 7, 'MBYTEREAD': 0.25},
+                          {'INDEX': 1, 'DATASET': '=cmd()', '#READ': 1200, 'MBYTEREAD': 3.5}]
+   assert 'totals' not in doc
    assert ws['D2'].number_format == '#,##0.000'
 
 

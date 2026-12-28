@@ -22,6 +22,7 @@ Settings (environment):
 
 import csv
 import io
+import json
 import logging
 import numbers
 import os
@@ -119,8 +120,37 @@ def text_lines(result):
    return out
 
 
+def json_cell(value, precision):
+   """A cell as a JSON value: numbers stay numbers (rounded to the column's decimal places),
+   None is null, anything else (dates and the like) is its text."""
+   if value is None or isinstance(value, (bool, str)):
+      return value
+   if isinstance(value, int):
+      return value
+   if isinstance(value, numbers.Number):
+      n = float(value)
+      if precision:
+         return round(n, precision)
+      return int(n) if n.is_integer() and abs(n) < 2 ** 53 else n
+   return str(value)
+
+
+def json_text(title, command, result):
+   """The result as a JSON document: the report, its command line, the column titles and one
+   object per row keyed by column title (plus the totals row, when the report has one)."""
+   titles = [str(t) for t in result['titles']]
+   prec = result['precision']
+   def obj(values):
+      return {t: json_cell(values[i], prec[i]) for i, t in enumerate(titles)}
+   doc = {'report': title, 'command': command, 'titles': titles,
+          'rows': [obj(r) for r in result['rows']]}
+   if result.get('totals'):
+      doc['totals'] = obj(result['totals'])
+   return json.dumps(doc, indent=1, ensure_ascii=False) + '\n'
+
+
 EXPORT_TYPES = {'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                'csv': 'text/csv', 'txt': 'text/plain'}
+                'csv': 'text/csv', 'txt': 'text/plain', 'json': 'application/json'}
 PART_RE = re.compile(r'page\d{1,6}|filtered')
 
 
@@ -271,6 +301,8 @@ def create_app(test_config=None):
          body = xlsx_bytes(name, rpt, result, argv)
       elif fmt == 'csv':
          body = csv_text(result)
+      elif fmt == 'json':
+         body = json_text(rpt.title, '{} {}'.format(rpt.module, ' '.join(argv)), result)
       else:
          body = '\n'.join(['# {}: {} {}'.format(rpt.title, rpt.module, ' '.join(argv)), '']
                           + text_lines(result)) + '\n'
